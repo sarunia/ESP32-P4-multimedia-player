@@ -1,20 +1,30 @@
-# OpenFM Internet Radio – ESP32-P4 / ESP-Brookesia
+# ESP32-P4 Multimedia Player – ESP-Brookesia
 
-**Natywne radio internetowe HLS/AAC dla modułu Waveshare ESP32-P4-WIFI6-Touch-LCD-7B, zintegrowane z fabrycznym środowiskiem ESP-Brookesia.**
+**Dwie natywne aplikacje audio dla Waveshare ESP32-P4-WIFI6-Touch-LCD-7B: radio internetowe OpenFM (HLS/AAC) oraz SD Audio Player (odtwarzanie plików z microSD), zintegrowane z fabrycznym środowiskiem ESP-Brookesia.**
 
-![ESP-IDF](https://img.shields.io/badge/ESP--IDF-5.5.5-blue) ![ESP32-P4](https://img.shields.io/badge/Target-ESP32--P4-red) ![LVGL](https://img.shields.io/badge/LVGL-9.5.0-green) ![Version](https://img.shields.io/badge/Version-V0.8b-blue) ![Status](https://img.shields.io/badge/Status-development-orange)
+![ESP-IDF](https://img.shields.io/badge/ESP--IDF-5.5.5-blue) ![ESP32-P4](https://img.shields.io/badge/Target-ESP32--P4-red) ![LVGL](https://img.shields.io/badge/LVGL-9.5.0-green) ![OpenFM](https://img.shields.io/badge/OpenFM-V0.8b-blue) ![SD Audio Player](https://img.shields.io/badge/SD%20Audio%20Player-V0.1b-blue) ![Status](https://img.shields.io/badge/Status-development-orange)
 
 **Aktualizacja: 5 grudnia 2026 r.**
 
 ## O projekcie
 
-Celem projektu jest rozbudowa fabrycznego firmware Waveshare o samodzielną aplikację radia internetowego OpenFM, dostępną z systemowego pulpitu ESP-Brookesia. Projekt wykorzystuje doświadczenia i wybrane mechanizmy z wcześniejszego odtwarzacza OpenFM dla ESP32-S3, jednak warstwa sprzętowa, sieciowa i graficzna została dostosowana do natywnego ESP-IDF na ESP32-P4. Aplikacja nie wymaga Arduino Core.
+Celem projektu jest rozbudowa fabrycznego firmware Waveshare o dwie samodzielne aplikacje audio dostępne z systemowego pulpitu ESP-Brookesia: OpenFM i SD Audio Player. Projekt wykorzystuje doświadczenia i wybrane mechanizmy z wcześniejszego odtwarzacza OpenFM dla ESP32-S3, jednak warstwa sprzętowa, sieciowa i graficzna została dostosowana do natywnego ESP-IDF na ESP32-P4. Aplikacja nie wymaga Arduino Core.
 
-Nie zastępujemy całego fabrycznego środowiska własnym interfejsem: OpenFM jest kolejną aplikacją w istniejącym launcherze, korzystającą ze wspólnych usług systemowych, ekranu dotykowego oraz systemowej obsługi dźwięku i Wi-Fi.
+Nie zastępujemy całego fabrycznego środowiska własnym interfejsem: OpenFM i SD Audio Player są odrębnymi aplikacjami w istniejącym launcherze, korzystającymi ze wspólnych usług systemowych, ekranu dotykowego oraz systemowej obsługi dźwięku i Wi-Fi.
 
 **Stan rozwoju:** radio działa na rzeczywistym module Waveshare. Potwierdzono płynny odsłuch stereofoniczny przez zewnętrzny DAC PCM5102A, wzmacniacz i głośniki. V0.8 rozszerzyła działający interfejs o zegar cyfrowy, MUTE, PLAY/PAUSE i EXIT; wygląd został pozytywnie oceniony po wdrożeniu. Najnowsza rewizja kodu to **V0.8b**, obejmująca dodatkową diagnostykę segmentów HLS i poprawiony kolor identyfikatora stacji. Jej osobny test kompilacji i odsłuchu nie został jeszcze udokumentowany. V0.7 (Continuous I2S) pozostaje niewgraną wersją eksperymentalną i nie jest podstawą aktualnego silnika.
 
-## Funkcjonalność
+**SD Audio Player:** pierwsza wersja została skompilowana i uruchomiona na urządzeniu; potwierdzono odtwarzanie plików z karty. V0.1a dodaje pełne przewijane nazwy i normalizację polskich znaków, a V0.1b usuwa skanowanie całego MP3/AAC przed startem, poprawia prezentację bitrate i kolor licznika. Kompilację firmware po zmianie FATFS potwierdzono; końcowe testy V0.1b na urządzeniu nie zostały jeszcze udokumentowane.
+
+## Zdjęcia aplikacji
+
+| OpenFM – radio internetowe | SD Audio Player – odtwarzacz plików |
+| :---: | :---: |
+| [![OpenFM](pictures/20261205_123631.jpg)](pictures/20261205_123631.jpg) | [![SD Audio Player](pictures/20261205_162846.jpg)](pictures/20261205_162846.jpg) |
+
+Zdjęcia modułu z 5 grudnia 2026 r. Kliknięcie fotografii otwiera plik w pełnej rozdzielczości. Ścieżki są względne wobec głównego katalogu repozytorium.
+
+## Funkcjonalność OpenFM
 
 - Integracja z launcherem ESP-Brookesia i uruchamianie radia jako osobnej aplikacji.
 - Korzystanie z istniejącego, systemowego połączenia Wi-Fi.
@@ -42,9 +52,10 @@ Katalog nie stanowi gwarancji dostępności wszystkich 200 transmisji: identyfik
 | Łączność | ESP32-C6, Wi-Fi 6 w paśmie 2,4 GHz; komunikacja z P4 przez SDIO |
 | Wyświetlacz | 7 cali, IPS, 1024 × 600, MIPI-DSI |
 | Kontroler LCD / dotyku | EK79007 / GT911 |
-| Aktualne wyjście audio OpenFM | PCM5102A, I²S0, stereofoniczne wyjście liniowe do wzmacniacza |
+| Aktualne wyjście audio obu aplikacji | PCM5102A, I²S0, stereofoniczne wyjście liniowe do wzmacniacza |
 | Fabryczny tor audio | ES8311 / I²S1, lokalny głośnik; zachowany dla pozostałych aplikacji |
-| Rozbudowa | microSD, odbiornik IR, wizualizacja audio |
+| Pamięć masowa | microSD, FAT32, montowanie `/sdcard` przez BSP |
+| Rozbudowa | odbiornik IR, wizualizacja audio |
 
 ## Podstawa programowa
 
@@ -65,7 +76,7 @@ Projekt bazuje na źródłach fabrycznego firmware Waveshare z katalogu `firmwar
 
 Wersje powyżej odpowiadają logowi udanej kompilacji V0.3. W projekcie warto zachować `dependencies.lock` dla odtwarzalności środowiska.
 
-## Architektura aplikacji
+## Architektura OpenFM
 
 ```mermaid
 flowchart TD
@@ -235,7 +246,108 @@ Seg.: 128 | Bajty: 140920 | Seq: 31083269
 
 Identyfikator i pozycja katalogowa pozostają w jednym wierszu, w czcionce Montserrat 22. Długie nazwy wykonawcy i tytułu przewijają się niezależnie przez `LV_LABEL_LONG_SCROLL_CIRCULAR`; krótkie napisy pozostają nieruchome. Zmiany V0.8a/b dotyczą lewego panelu oraz udostępniania statystyk pobierania; prawy panel i konfiguracja I²S pozostają jak w V0.8.
 
-## Struktura komponentu
+## SD Audio Player – odtwarzacz plików audio
+
+Nowa aplikacja powstała na bazie interfejsu OpenFM V0.8b i doświadczeń z FilePlayera dla ESP32-S3. Jest osobnym komponentem C++ w ESP-IDF, nie zastępuje OpenFM ani fabrycznego MusicPlayera. Obie aplikacje mają te same proporcje paneli, styl klawiatury, cyfrowy zegar oraz systemowy suwak głośności.
+
+### Funkcje i nawigacja
+
+- Katalog główny i podfoldery karty SD; naturalne sortowanie nazw (np. 2 przed 10), pomijanie katalogów systemowych i ukrytych wpisów.
+- Lista folderów i plików z 12 widocznymi pozycjami, wybór dotykiem, numerem lub strzałkami. OK na folderze otwiera listę plików; OK na pliku rozpoczyna odtwarzanie.
+- Automatyczne przejście do następnego pliku i kolejnego folderu; po ostatnim utworze odtwarzanie kończy się.
+- Wykonawca, tytuł, album, rok, format, pełna nazwa folderu i pliku; długie wartości przewijają się poziomo.
+- Czas bieżącego utworu i jego całkowita długość oraz pasek postępu (wskaźnik, nie suwak przewijania).
+- MUTE bez zmiany nastawy głośności, rzeczywista pauza z zachowaniem pozycji pliku i dekodera, EXIT z zatrzymaniem odtwarzania i zwolnieniem I²S.
+- Zegar HH:MM:SS w prawym dolnym rogu, cyfry DS_DIGII35pt7b, CET/CEST; wymaga poprawnie ustawionego czasu systemowego.
+
+| Klawisz | Działanie |
+| --- | --- |
+| 0–9, ↑ / ↓ | Wybór folderu lub pliku; w widoku odtwarzania otwarcie listy plików |
+| ← / → | Poprzedni / następny utwór |
+| OK | Otwarcie folderu lub odtworzenie wybranego pliku |
+| C | Anulowanie wyboru |
+| LISTA FOLDEROW / ODTWARZANIE / INFO | Przełączenie widoku lewego panelu |
+| MUTE | Wyciszenie bez zmiany głośności |
+| PLAY/PAUSE | Pauza i wznowienie od tego samego miejsca (w odróżnieniu od radia na żywo) |
+| EXIT | Zakończenie odtwarzania i powrót do pulpitu |
+
+### Metadane, formaty i parametry audio
+
+| Format | Metadane / ustalanie czasu w V0.1b |
+| --- | --- |
+| MP3 | ID3v2.3/v2.4, uzupełnianie ID3v1; Xing/Info/VBRI lub oszacowanie na podstawie maks. 64 ramek |
+| FLAC | Vorbis Comments (wykonawca, tytuł, album, rok), STREAMINFO (liczba próbek i częstotliwość) |
+| WAV | Nagłówki RIFF/WAV, przede wszystkim nieskompresowany PCM |
+| AAC | Surowy AAC ADTS, oszacowanie czasu na podstawie maks. 64 ramek |
+
+Dekodery wymienionych formatów są zaimplementowane w kodzie z użyciem `esp_audio_simple_dec`; pełna macierz zgodności formatów i wariantów plików wymaga testów sprzętowych. M4A, ALAC, OGG i inne kontenery nie są deklarowane jako obsługiwane w tym wydaniu. Brak tytułu skutkuje wykorzystaniem nazwy pliku. Nietypowe tagi mogą zostać pominięte.
+
+V0.1b wykorzystuje poprawną wartość bitrate zwróconą przez dekoder, a w razie jej braku oblicza średnią z rozmiaru danych i długości utworu. Zero nie nadpisuje poprawnej wartości; brak danych sygnalizuje `--`. Dla VBR bez nagłówka czasu wynik jest przybliżony. Czas odtwarzania jest liczony dla pojedynczego utworu, nie całego folderu; pauza nie zwiększa licznika. Po EOF wyświetlany jest faktyczny czas.
+
+Przykład widoku informacji (wartości ilustracyjne):
+
+```text
+SD AUDIO PLAYER
+PLIK 3/18 | FOLDER 5/42
+WYKONAWCA: Dire Straits
+TYTUL UTWORU: Sultans of Swing
+ALBUM: Dire Straits
+ROK: 1978 | FORMAT: FLAC
+FOLDER: Dire Straits - 1978
+PLIK: 03 - Sultans of Swing.flac
+912 kb/s | 44100 Hz | 16 bit | Stereo
+Odtwarzanie z karty SD
+02:14 / 05:48
+```
+
+Licznik plików i folderów ma kolor `#FF5050` i czcionkę Montserrat 22, analogicznie do identyfikatora OFM. Parametry audio są w magencie, status w pomarańczowym, zegar w cyjanie. Polskie znaki diakrytyczne są zamieniane na odpowiedniki ASCII wyłącznie w GUI; rzeczywiste ścieżki UTF-8 na karcie pozostają bez zmian. Docelowo można rozszerzyć fonty LVGL o polskie glify.
+
+### Karta SD i konfiguracja FATFS
+
+Karta FAT32 jest montowana przez istniejący BSP (`board_sdcard_mount()`, `/sdcard`). Skanowanie obejmuje podfoldery do głębokości 8; limity pierwszej wersji to 512 folderów, 4096 plików na folder i 20000 łącznie. Pierwsze skanowanie dużej karty może chwilowo blokować interfejs. Aplikacja nie zapisuje plików na karcie; przed wymianą karty zamknij odtwarzacz i wyłącz moduł. Używaj kopii danych, ponieważ ewentualne formatowanie zależy od konfiguracji BSP.
+
+W fabrycznym `sdkconfig` wykryto wyłączone LFN (`CONFIG_FATFS_LFN_NONE=y`), co powodowało skracanie nazw do formatu 8.3. W `idf.py menuconfig` → Component config → FAT Filesystem support ustaw:
+
+```ini
+CONFIG_FATFS_LFN_HEAP=y
+CONFIG_FATFS_MAX_LFN=255
+CONFIG_FATFS_API_ENCODING_UTF_8=y
+```
+
+Opcjonalnie OEM Code Page CP852; nie jest konieczna dla nazw LFN kodowanych w UTF-8. Zapisz konfigurację i przebuduj firmware. Nie trzeba formatować karty ani zmieniać partycji Flash. Przykładowa organizacja:
+
+```text
+SD:/
+  01 - Album A/
+    01 - Track.mp3
+    02 - Track.flac
+  02 - Album B/
+    01 - Track.wav
+    02 - Track.aac
+```
+
+### Silnik audio i współpraca z OpenFM
+
+```mermaid
+flowchart TD
+    SD[ microSD / FATFS / BSP ] --> CAT[SDFileCatalog]
+    CAT --> GUI[SDAudioPlayer / LVGL]
+    CAT --> ENG[SDAudioEngine / FreeRTOS]
+    SD --> META[SDMetadata / ID3 / Vorbis Comments]
+    META --> GUI
+    SD --> ENG
+    ENG --> DEC[ESP Audio Codec / MP3 FLAC WAV AAC]
+    DEC --> PCM[PCM / głośność / MUTE]
+    PCM --> I2S[I2S0 stereo 16 bit]
+    I2S --> DAC[PCM5102A]
+    DAC --> AMP[Wzmacniacz / głośniki L i R]
+    ENG --> GUI
+    RADIO[OpenFM] -. alternatywne użycie .-> I2S
+```
+
+Worker odczytuje plik porcjami 32 KiB w PSRAM, dekoduje i przesyła PCM do I²S0. DAC pracuje z częstotliwością wynikającą z pliku, bez wymuszania 48 kHz. Wyjście ma obecnie 16 bitów; próbki 24/32 bit są przeliczane, więc nie jest to tor bit-perfect dla materiału Hi-Res. Obsługiwane są mono i stereo. Limit pliku wynika m.in. z zakresu `fseek`/`ftell` (około 2 GiB). W trakcie pauzy do aktywnego DAC są przekazywane zera. SD Audio Player sprawdza stan OpenFM przed zajęciem I²S0. Aplikacje należy przełączać przez EXIT; jednoczesne odtwarzanie nie jest przewidziane. Testy przełączania w obu kierunkach pozostają częścią odbioru.
+
+## Struktura komponentów
 
 ```text
 firmware/brookesia/
@@ -251,6 +363,13 @@ firmware/brookesia/
 │   │   ├── OpenFmClockDigits.hpp
 │   │   ├── OpenFmMetadata.cpp
 │   │   └── OpenFmMetadata.h
+│   ├── SDAudioPlayer/
+│   │   ├── CMakeLists.txt
+│   │   ├── SDAudioPlayer.cpp / .hpp
+│   │   ├── SDAudioEngine.cpp / .hpp
+│   │   ├── SDFileCatalog.cpp / .hpp
+│   │   ├── SDMetadata.cpp / .hpp
+│   │   └── SDClockDigits.hpp
 │   ├── board/
 │   └── ... (pozostałe komponenty fabryczne)
 ├── main/idf_component.yml
@@ -266,7 +385,12 @@ firmware/brookesia/
 | OpenFmEngine | HTTPS, HLS, kolejka PSRAM, zadania FreeRTOS, dekodowanie i PCM |
 | OpenFmClockDigits.hpp | Bitmapy cyfr i renderowanie zegara na Canvas |
 | OpenFmMetadata | Parser MPEG-TS/PES/ID3 i udostępnianie metadanych |
-| CMakeLists.txt | Rejestracja komponentu i zależności ESP-IDF |
+| SDAudioPlayer | GUI, nawigacja folderów i plików, cykl życia |
+| SDAudioEngine | Odczyt plików, dekodowanie, pauza, PCM i I²S |
+| SDFileCatalog | Skanowanie i naturalne sortowanie zawartości karty |
+| SDMetadata | Metadane, formaty i obliczanie czasu utworu |
+| SDClockDigits.hpp | Bitmapy cyfr zegara odtwarzacza SD |
+| CMakeLists.txt | Rejestracja komponentów i zależności ESP-IDF |
 
 ## Organizacja pamięci Flash
 
@@ -282,7 +406,7 @@ W stosunku do wcześniejszego układu projektu powiększono partycję FACTORY z 
 | factory | `0x200000` | 10 MiB |
 | storage | `0xC00000` | 6 MiB |
 
-Tablica partycji w tej kompilacji znajduje się pod `0x9000`. Dla porównania firmware V0.3 zajmował `0x836700` B (około 8,21 MiB), a V0.5b `0x8379C0` B. W V0.5b pozostawało `0x1C8640` B (około 18% partycji). Rozmiar najnowszego firmware należy odczytać z aktualnej kompilacji; nie zakłada się, że pozostał niezmieniony.
+Tablica partycji w tej kompilacji znajduje się pod `0x9000`. Dla porównania firmware V0.3 zajmował `0x836700` B (około 8,21 MiB), a V0.5b `0x8379C0` B. W V0.5b pozostawało `0x1C8640` B (około 18% partycji). Ostatnia udokumentowana udana kompilacja z SD Audio Player i zmianą FATFS: `0x84C3F0` B (8,30 MiB); wolne `0x1B3C10` B (1,70 MiB, 17%). Nie jest to pomiar końcowej kompilacji V0.1b.
 
 > [!WARNING]
 > Powyższy układ dotyczy zmodyfikowanego projektu, a nie wszystkich wersji fabrycznego firmware. Przed pierwszą instalacją należy wykonać kopię pełnej pamięci Flash i zweryfikować układ partycji. Samo `app-flash` nie przenosi STORAGE ani nie aktualizuje tablicy partycji.
@@ -295,6 +419,7 @@ Tablica partycji w tej kompilacji znajduje się pod `0x9000`. Dla porównania fi
 - ESP-IDF 5.5.5, poprawnie skonfigurowane narzędzia RISC-V i środowisko Pythona.
 - Docelowy układ `esp32p4`, właściwa konfiguracja BSP dla `esp32_p4_wifi6_touch_lcd_7b`.
 - Komponent OpenFM w `components/OpenFM` oraz zależność `espressif/esp_audio_codec` w wersji `2.4.1` w istniejącym `main/idf_component.yml`.
+- Komponent `components/SDAudioPlayer` obok OpenFM, włączona obsługa LFN/UTF-8 w FATFS oraz odpowiednie dekodery plikowe. Aktualizacja SD do V0.1b obejmuje `SDAudioPlayer.cpp`, `SDAudioEngine.cpp`, `SDMetadata.cpp`; pozostałe pliki z V0.1 należy zachować.
 - Włączona obsługa dekodera TS i AAC w konfiguracji ESP Audio Codec; zachowane ustawienia fabrycznego BSP.
 - Partycja aplikacji wystarczająca dla aktualnego firmware.
 - Aktualny `board_codec.c` z obsługą głośności systemowej z etapu V0.6 oraz `CMakeLists.txt` komponentu OpenFM z etapu V0.6g (m.in. zależności `esp_driver_pcnt`, `esp_timer`, `esp_driver_gpio`, `esp_http_client`, `json`, `mbedtls`).
@@ -342,6 +467,10 @@ idf.py build
 
 Błędy wyświetlane przez IntelliSense nie zawsze są błędami kompilatora. Podstawą oceny jest wynik `idf.py build`. W razie potrzeby należy odświeżyć bazę IntelliSense i sprawdzić konfigurację `compile_commands.json`.
 
+### Instalacja pełnego obrazu bez środowiska programistycznego
+
+Potwierdzono zapis kompletnego obrazu Flash 32 MiB za pomocą Espressif Flash Download Tool V3.9.11. Pobierz [Flash Download Tool](https://www.espressif.com/en/support/download/other-tools), rozpakuj i uruchom EXE. Wybierz ESP32-P4 / Develop / UART, wskaż pełny BIN (33 554 432 B) pod adresem `0x0`, zaznacz jego wiersz oraz DoNotChgBin, ustaw właściwy COM i np. 921600 lub 460800. Kliknij START. Nie odłączaj modułu podczas Download ani Verifying. Po FINISH zamknij narzędzie, zwolnij port COM i zresetuj moduł. Pełny obraz nadpisuje wszystkie partycje; przed instalacją wykonaj kopię urządzenia docelowego i zweryfikuj zgodność sprzętu. Prywatny dump zawiera NVS i może zawierać hasła Wi-Fi — nie publikuj go. Publiczny obraz wymaga osobnego przygotowania i testów. Obraz P4 nie obejmuje eFuse ani osobnej pamięci ESP32-C6.
+
 ## Diagnostyka
 
 Silnik udostępnia komunikaty UART dotyczące pobierania playlist, bufora, dekodera, metadanych i błędów. Przykładowe wzorce komunikatów (numery i wartości są poglądowe):
@@ -359,6 +488,8 @@ OpenFM_ENGINE: Played HLS segment ...; queue=...; rebuffer=0; DMA underrun delta
 
 `rebuffer` oznacza liczbę powrotów do buforowania po rozpoczęciu odtwarzania. Historyczna etykieta `DMA underrun delta` w logu aktualnego silnika odnosi się do licznika callbacku `on_send_q_ovf`; nie jest bezpośrednim pomiarem rzeczywistych niedoborów próbek DAC. Diagnostyka PCNT liczy zbocza BCK, LRCK i DIN na GPIO; dodatkowo raportowane są szczytowa amplituda PCM i liczba ramek. Nie zastępuje to pomiaru na samym wejściu DAC. Przy prawidłowej transmisji oczekujemy braku słyszalnych przerw i stabilnego zapełnienia kolejki. Sam log nie zastępuje testu odsłuchowego.
 
+W przypadku SD Audio Player szukaj komunikatów `SD_AUDIO` dotyczących otwierania pliku, formatu, czasu oraz konfiguracji `I2S0 stereo 16-bit`. Przy problemach z nazwami sprawdź LFN/UTF-8 w `sdkconfig`. Testuj osobno MP3, FLAC, WAV i AAC, pauzę, następny utwór oraz zwalnianie I²S przy EXIT.
+
 ## Plan dalszego rozwoju
 
 - [x] Integracja aplikacji z ESP-Brookesia.
@@ -373,10 +504,16 @@ OpenFM_ENGINE: Played HLS segment ...; queue=...; rebuffer=0; DMA underrun delta
 - [ ] Stereofoniczne wskaźniki VU Meter i analizator FFT.
 - [ ] Obsługa pilota IR (planowane GPIO5).
 - [ ] Zapamiętywanie ostatniej stacji, ulubione i wyszukiwanie.
-- [ ] Odtwarzanie plików z microSD.
+- [x] Osobny SD Audio Player i potwierdzony odsłuch plików z microSD.
+- [x] Implementacja metadanych ID3 / FLAC, nawigacji po folderach i plikach oraz paska postępu.
+- [x] Zmiana konfiguracji FATFS dla długich nazw i UTF-8; udana kompilacja.
+- [x] Implementacja szybkiego startu i poprawki bitrate w SD V0.1b.
+- [ ] Końcowe testy SD V0.1b: wszystkie formaty, bitrate, pełne nazwy, czas, pauza, przełączanie OpenFM/SD.
+- [ ] SD: RANDOM, zapamiętywanie ostatniego pliku, odliczanie od końca, przewijanie utworu, dodatkowe formaty, własna ikona i asynchroniczne skanowanie.
+- [ ] Fonty LVGL z polskimi znakami.
 - [ ] Opcjonalne testy ciągłego I²S i docelowego 32-bitowego toru PCM.
 
-## Historia wersji
+## Historia wersji OpenFM
 
 | Wersja | Zakres |
 | --- | --- |
@@ -393,6 +530,15 @@ OpenFM_ENGINE: Played HLS segment ...; queue=...; rebuffer=0; DMA underrun delta
 | V0.8 | Zegar HH:MM:SS, MUTE, PLAY/PAUSE i EXIT; oparta na silniku V0.6g, pozytywna ocena wyglądu na sprzęcie |
 | V0.8a | Status HLS pod TS/Hz/PCM, licznik segmentów, bajty i sekwencja HLS; przygotowana poprawka |
 | V0.8b | Identyfikator OFM i pozycja w kolorze #FF5050, zachowane przewijanie wykonawcy i tytułu; najnowszy kod, test sprzętowy nieudokumentowany |
+
+## Historia wersji SD Audio Player
+
+| Wersja | Zakres |
+| --- | --- |
+| V0.1 | Samodzielna aplikacja, katalog microSD, ID3/FLAC, PCM5102A, zegar, klawiatura i sterowanie; po poprawce formatowania kodu potwierdzono kompilację i odsłuch plików |
+| V0.1a | Pełne przewijane nazwy, transliteracja polskich znaków, poprawka czasu utworu; analiza pełnych MP3/AAC powodowała opóźnienie startu |
+| FATFS | Wykrycie wyłączonego LFN, zmiana konfiguracji długich nazw i UTF-8, udana kompilacja firmware |
+| V0.1b | Bitrate z dekodera lub wartość zastępcza, szybka analiza MP3/AAC bez skanowania całości, czerwony licznik PLIK/FOLDER; testy parsera na komputerze, test końcowy na sprzęcie nieudokumentowany |
 
 ## Źródła i komponenty zewnętrzne
 
