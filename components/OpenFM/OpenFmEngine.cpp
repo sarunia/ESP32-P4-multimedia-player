@@ -12,6 +12,12 @@
 #include <vector>
 
 #include "board.h"
+#include "driver/i2s_std.h"
+#include "driver/gpio.h"
+#include "driver/rtc_io.h"
+#include "driver/pulse_cnt.h"
+#include "esp_timer.h"
+#include "esp_attr.h"
 #include "esp_audio_dec_default.h"
 #include "esp_audio_simple_dec_default.h"
 #include "esp_crt_bundle.h"
@@ -34,9 +40,12 @@ constexpr size_t MAX_SEGMENT = 512 * 1024;
 constexpr size_t OUT_BUFFER_SIZE = 16 * 1024;
 
 std::atomic<bool> s_running{false};
+std::atomic<bool> s_muted{false};
 std::atomic<bool> s_stop{false};
 std::atomic<State> s_state{State::STOPPED};
 std::atomic<uint32_t> s_ts_kbps{0};
+std::mutex s_segment_mutex;
+SegmentInfo s_segment_info{0, 0, -1};
 // Sample rate and PCM bits are published together in one 32-bit atomic.
 std::atomic<uint32_t> s_pcm_format{0};
 std::once_flag s_decoder_registration_once;
@@ -243,38 +252,227 @@ bool parse_media(const std::string &url, const std::string &text, MediaPlaylist 
     return !out.segments.empty();
 }
 
+// V0.6 test: independent TX peripheral, no changes to the onboard codec bus.
+// V0.6g: P3 GPIO2 BCK, GPIO3 WS, GPIO4 DATA; SCK grounded.
+i2s_chan_handle_t dac_tx = nullptr;
+bool dac_enabled = false;
+static uint32_t dac_underruns = 0;
+static int32_t dac_gain = 0;
+static uint32_t dac_diag_frames = 0;
+static uint32_t dac_diag_peak = 0;
+// PCNT reads back the pad input path; it is not an analog measurement.
+struct PadCounter {
+    gpio_num_t pin;
+    pcnt_unit_handle_t unit = nullptr;
+    pcnt_channel_handle_t chan = nullptr;
+    bool enabled = false;
+    bool started = false;
+};
+static PadCounter pad_counts[] = {{GPIO_NUM_2}, {GPIO_NUM_3}, {GPIO_NUM_4}};
+static int64_t pad_epoch_us = 0;
+static void pad_counter_close(PadCounter &p)
+{
+    if (p.started) (void)pcnt_unit_stop(p.unit);
+    if (p.enabled) (void)pcnt_unit_disable(p.unit);
+    if (p.chan) (void)pcnt_del_channel(p.chan);
+    if (p.unit) (void)pcnt_del_unit(p.unit);
+    p.unit = nullptr; p.chan = nullptr; p.enabled = false; p.started = false;
+}
+static esp_err_t pad_counter_open(PadCounter &p)
+{
+    pcnt_unit_config_t u{};
+    u.low_limit = -30000; u.high_limit = 30000;
+    u.flags.accum_count = 1;
+    esp_err_t e = pcnt_new_unit(&u, &p.unit);
+    if (e == ESP_OK) {
+        pcnt_chan_config_t c{};
+        c.edge_gpio_num = p.pin; c.level_gpio_num = -1;
+        e = pcnt_new_channel(p.unit, &c, &p.chan);
+    }
+    if (e == ESP_OK) e = pcnt_channel_set_edge_action(p.chan, PCNT_CHANNEL_EDGE_ACTION_INCREASE, PCNT_CHANNEL_EDGE_ACTION_HOLD);
+    if (e == ESP_OK) e = pcnt_unit_add_watch_point(p.unit, u.high_limit);
+    if (e == ESP_OK) e = pcnt_unit_add_watch_point(p.unit, u.low_limit);
+    if (e == ESP_OK) { e = pcnt_unit_enable(p.unit); p.enabled = (e == ESP_OK); }
+    if (e != ESP_OK) pad_counter_close(p);
+    return e;
+}
+static void pad_report()
+{
+    const int64_t now = esp_timer_get_time();
+    const int64_t elapsed = now - pad_epoch_us;
+    if (elapsed < 1000000) return;
+    for (auto &p : pad_counts) {
+        if (!p.started) continue;
+        int count = 0;
+        esp_err_t e = pcnt_unit_get_count(p.unit, &count);
+        if (e == ESP_OK) {
+            ESP_LOGI(TAG, "PCNT GPIO%d: edges=%d window=%lld us rate=%lld Hz", (int)p.pin, count,
+                     (long long)elapsed, (long long)((int64_t)count * 1000000 / elapsed));
+            (void)pcnt_unit_clear_count(p.unit);
+        } else ESP_LOGW(TAG, "PCNT GPIO%d read: %s", (int)p.pin, esp_err_to_name(e));
+    }
+    pad_epoch_us = esp_timer_get_time();
+}
+static esp_err_t prepare_pad(gpio_num_t pin)
+{
+    esp_err_t e = rtc_gpio_hold_dis(pin);
+    if (e == ESP_OK) e = rtc_gpio_deinit(pin);
+    if (e == ESP_OK) e = gpio_hold_dis(pin);
+    if (e == ESP_OK) e = gpio_reset_pin(pin);
+    if (e == ESP_OK) e = gpio_sleep_sel_dis(pin);
+    ESP_LOGI(TAG, "GPIO%d prepare HP/HOLD/sleep: %s", (int)pin, esp_err_to_name(e));
+    return e;
+}
+static bool IRAM_ATTR dac_overflow(i2s_chan_handle_t, i2s_event_data_t *, void *)
+{
+    __atomic_fetch_add(&dac_underruns, 1U, __ATOMIC_RELAXED);
+    return false;
+}
+void dac_close()
+{
+    for (auto &p : pad_counts) pad_counter_close(p);
+    if (!dac_tx) return;
+    if (dac_enabled) (void)i2s_channel_disable(dac_tx);
+    (void)i2s_del_channel(dac_tx);
+    dac_tx = nullptr;
+    dac_enabled = false;
+    (void)gpio_reset_pin(GPIO_NUM_2);
+    (void)gpio_reset_pin(GPIO_NUM_3);
+    (void)gpio_reset_pin(GPIO_NUM_4);
+    dac_gain = 0;
+    dac_diag_frames = 0;
+    dac_diag_peak = 0;
+}
+esp_err_t dac_open(uint32_t rate)
+{
+    dac_close();
+    // Set up input routes BEFORE I2S config, to avoid PCNT taking over outputs.
+    for (auto &p : pad_counts) {
+        esp_err_t e = prepare_pad(p.pin);
+        if (e != ESP_OK) { dac_close(); return e; }
+        e = pad_counter_open(p);
+        if (e != ESP_OK) ESP_LOGW(TAG, "PCNT GPIO%d unavailable: %s", (int)p.pin, esp_err_to_name(e));
+    }
+    // Explicit I2S0 TX; onboard audio remains on I2S1.
+    i2s_chan_config_t chan = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
+    chan.dma_desc_num = 8;
+    chan.dma_frame_num = 256;
+    chan.auto_clear = true;
+    esp_err_t err = i2s_new_channel(&chan, &dac_tx, nullptr);
+    if (err != ESP_OK) { dac_close(); return err; }
+    i2s_std_config_t cfg{};
+    cfg.clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(rate);
+    cfg.clk_cfg.mclk_multiple = I2S_MCLK_MULTIPLE_256;
+    cfg.slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO);
+    cfg.gpio_cfg.mclk = I2S_GPIO_UNUSED;
+    cfg.gpio_cfg.bclk = GPIO_NUM_2;
+    cfg.gpio_cfg.ws = GPIO_NUM_3;
+    cfg.gpio_cfg.dout = GPIO_NUM_4;
+    cfg.gpio_cfg.din = I2S_GPIO_UNUSED;
+    err = i2s_channel_init_std_mode(dac_tx, &cfg);
+    if (err == ESP_OK) {
+        i2s_event_callbacks_t cb{};
+        cb.on_send_q_ovf = dac_overflow;
+        err = i2s_channel_register_event_callback(dac_tx, &cb, nullptr);
+    }
+    if (err == ESP_OK) {
+        const gpio_num_t pins[] = {GPIO_NUM_2, GPIO_NUM_3, GPIO_NUM_4};
+        for (auto pin : pins) {
+            err = gpio_set_drive_capability(pin, GPIO_DRIVE_CAP_3);
+            if (err == ESP_OK) err = gpio_sleep_sel_dis(pin);
+            if (err == ESP_OK) err = gpio_input_enable(pin);
+            if (err == ESP_OK) err = gpio_set_pull_mode(pin, GPIO_FLOATING);
+            if (err != ESP_OK) break;
+        }
+    }
+    if (err == ESP_OK) err = i2s_channel_enable(dac_tx);
+    if (err != ESP_OK) { dac_close(); return err; }
+    dac_enabled = true;
+    for (auto &p : pad_counts) {
+        if (!p.enabled) continue;
+        esp_err_t e = pcnt_unit_clear_count(p.unit);
+        if (e == ESP_OK) e = pcnt_unit_start(p.unit);
+        p.started = (e == ESP_OK);
+        ESP_LOGI(TAG, "PCNT GPIO%d start: %s", (int)p.pin, esp_err_to_name(e));
+    }
+    pad_epoch_us = esp_timer_get_time();
+    ESP_LOGI(TAG, "V0.6g PCM5102A: I2S0, %lu Hz, stereo 16-bit Philips, BCK=2 WS=3 DOUT=4, no MCLK", (unsigned long)rate);
+    ESP_LOGI(TAG, "Expected clocks: BCK=%lu Hz LRCK=%lu Hz", (unsigned long)rate * 32UL, (unsigned long)rate);
+    gpio_dump_io_configuration(stdout, (1ULL << 2) | (1ULL << 3) | (1ULL << 4));
+    return ESP_OK;
+}
+
 bool write_pcm(const uint8_t *pcm, uint32_t bytes, esp_audio_simple_dec_handle_t decoder,
                uint32_t &active_rate, uint8_t &active_bits, uint8_t &active_channels)
 {
     esp_audio_simple_dec_info_t info{};
     if (esp_audio_simple_dec_get_info(decoder, &info) != ESP_AUDIO_ERR_OK) return false;
-    if (info.sample_rate == 0 || info.channel == 0 || info.channel > 2 ||
-        (info.bits_per_sample != 16 && info.bits_per_sample != 32)) {
-        ESP_LOGE(TAG, "Unsupported PCM format: %lu Hz, %u bit, %u ch",
-                 static_cast<unsigned long>(info.sample_rate), info.bits_per_sample, info.channel);
-        return false;
-    }
-    if (info.sample_rate != active_rate || info.bits_per_sample != active_bits || info.channel != active_channels) {
-        const i2s_slot_mode_t mode = info.channel == 1 ? I2S_SLOT_MODE_MONO : I2S_SLOT_MODE_STEREO;
-        esp_err_t err = board_codec_set_fs(info.sample_rate, info.bits_per_sample, mode);
+    if (!info.sample_rate || !info.channel || info.channel > 2 ||
+        (info.bits_per_sample != 16 && info.bits_per_sample != 32)) return false;
+    const size_t sample_bytes = info.bits_per_sample / 8;
+    const size_t frame_bytes = sample_bytes * info.channel;
+    if (bytes % frame_bytes) return false;
+    if (!dac_enabled || info.sample_rate != active_rate) {
+        esp_err_t err = dac_open(info.sample_rate);
         if (err != ESP_OK) {
-            ESP_LOGE(TAG, "ES8311 clock setup failed: %s", esp_err_to_name(err));
+            ESP_LOGE(TAG, "PCM5102A I2S setup failed: %s", esp_err_to_name(err));
             return false;
         }
+    }
+    if (active_rate != info.sample_rate || active_bits != info.bits_per_sample || active_channels != info.channel) {
         active_rate = info.sample_rate;
         active_bits = info.bits_per_sample;
         active_channels = info.channel;
         s_pcm_format.store((active_rate << 8) | active_bits);
-        ESP_LOGI(TAG, "PCM output: %lu Hz, %u bit, %u ch", static_cast<unsigned long>(active_rate), active_bits, active_channels);
+        ESP_LOGI(TAG, "Decoder PCM: %lu Hz, %u bit, %u ch", (unsigned long)active_rate, active_bits, active_channels);
     }
-    size_t offset = 0;
-    while (offset < bytes && !s_stop.load()) {
-        size_t written = 0;
-        if (board_i2s_write(const_cast<uint8_t *>(pcm + offset), bytes - offset,
-                            &written, 1000) != ESP_OK || !written || written > bytes - offset) return false;
-        offset += written;
+    // Scale in high precision, then quantize to signed 16-bit stereo.
+    int16_t out[128 * 2];
+    size_t pos = 0;
+    while (pos < bytes && !s_stop.load()) {
+        const size_t frames = std::min<size_t>(128, (bytes - pos) / frame_bytes);
+        const int vol = s_muted.load() ? 0 : std::max(0, std::min(100, board_codec_volume_get()));
+        // Quadratic amplitude taper, Q16; 0 = mute, 100 = exact unity.
+        const int32_t target = vol * vol * 65536 / 10000;
+        for (size_t f = 0; f < frames; ++f) {
+            // Short gain ramp prevents clicks when moving the system slider.
+            if (vol == 0) dac_gain = 0;
+            else if (dac_gain < target) dac_gain = std::min(target, dac_gain + 256);
+            else if (dac_gain > target) dac_gain = std::max(target, dac_gain - 256);
+            for (size_t ch = 0; ch < 2; ++ch) {
+                const uint8_t *src = pcm + pos + f * frame_bytes + (info.channel == 1 ? 0 : ch) * sample_bytes;
+                int32_t sample;
+                if (sample_bytes == 2) { int16_t v; memcpy(&v, src, 2); sample = (int32_t)v * 65536; }
+                else memcpy(&sample, src, 4);
+                out[2*f + ch] = (int16_t)((int64_t)sample * dac_gain / 4294967296LL);
+                const int64_t vout = out[2*f + ch];
+                const uint32_t magnitude = (uint32_t)(vout < 0 ? -vout : vout);
+                dac_diag_peak = std::max(dac_diag_peak, magnitude);
+            }
+        }
+        size_t sent = 0;
+        const size_t len = frames * 2 * sizeof(int16_t);
+        while (sent < len && !s_stop.load()) {
+            size_t n = 0;
+            const esp_err_t err = i2s_channel_write(dac_tx, reinterpret_cast<uint8_t *>(out) + sent, len - sent, &n, 1000);
+            if (err != ESP_OK || !n || n > len - sent) {
+                ESP_LOGE(TAG, "PCM5102A write failed: %s (%u bytes)", esp_err_to_name(err), (unsigned)n);
+                return false;
+            }
+            sent += n;
+        }
+        if (sent != len) return false;
+        pos += frames * frame_bytes;
+        dac_diag_frames += (uint32_t)frames;
+        if (dac_diag_frames >= active_rate) {
+            ESP_LOGI(TAG, "PCM5102A TX: vol=%d%% peak=%lu frames=%lu", vol,
+                     (unsigned long)dac_diag_peak, (unsigned long)dac_diag_frames);
+            pad_report();
+            dac_diag_frames = 0;
+            dac_diag_peak = 0;
+        }
     }
-    return offset == bytes;
+    return pos == bytes;
 }
 
 bool decode_segment(esp_audio_simple_dec_handle_t decoder, uint8_t *data, size_t data_size,
@@ -412,6 +610,12 @@ void network_loop(NetworkContext &ctx)
                 break;
             }
             seg.size = body.used;
+            {
+                std::lock_guard<std::mutex> lock(s_segment_mutex);
+                ++s_segment_info.count;
+                s_segment_info.bytes = static_cast<uint32_t>(seg.size);
+                s_segment_info.sequence = seq;
+            }
             const unsigned download_ms = static_cast<unsigned>((xTaskGetTickCount() - download_started) * portTICK_PERIOD_MS);
             bool sent = false;
             while ((!s_stop.load() && !ctx.cancel.load())) {
@@ -499,7 +703,7 @@ void worker(void *arg)
         bool played = false;
         bool decode_failed = false;
         int64_t previous = -1;
-        uint32_t underruns = board_i2s_get_tx_underrun_count();
+        uint32_t underruns = __atomic_load_n(&dac_underruns, __ATOMIC_RELAXED);
         while (!s_stop.load()) {
             const auto count = uxQueueMessagesWaiting(queue);
             s_buffered.store(count);
@@ -520,7 +724,7 @@ void worker(void *arg)
             }
             if (buffering) {
                 buffering = false;
-                underruns = board_i2s_get_tx_underrun_count();
+                underruns = __atomic_load_n(&dac_underruns, __ATOMIC_RELAXED);
                 s_state.store(State::PLAYING);
                 ESP_LOGI(TAG, "HLS playback start, buffered=%u", static_cast<unsigned>(count));
             }
@@ -544,7 +748,7 @@ void worker(void *arg)
             if (!ok) { if (!s_stop.load()) decode_failed = true; break; }
             played = true;
             s_buffered.store(uxQueueMessagesWaiting(queue));
-            const uint32_t now = board_i2s_get_tx_underrun_count();
+            const uint32_t now = __atomic_load_n(&dac_underruns, __ATOMIC_RELAXED);
             ESP_LOGI(TAG, "Played HLS segment %lld; queue=%u; rebuffer=%u; DMA underrun delta=%lu",
                      static_cast<long long>(previous), s_buffered.load(), s_rebuffers.load(), static_cast<unsigned long>(now - underruns));
             underruns = now;
@@ -561,6 +765,7 @@ void worker(void *arg)
 
     s_state.store(State::STOPPING);
     if (decoder) esp_audio_simple_dec_close(decoder);
+    dac_close();
     if (codec_ready) (void)board_codec_output_stop();
     s_state.store(s_stop.load() ? State::STOPPED : State::ERROR);
     s_running.store(false);
@@ -577,6 +782,10 @@ bool start(uint16_t channel_id)
     s_buffered.store(0);
     s_rebuffers.store(0);
     s_ts_kbps.store(0);
+    {
+        std::lock_guard<std::mutex> lock(s_segment_mutex);
+        s_segment_info = {0, 0, -1};
+    }
     s_pcm_format.store(0);
     OpenFmMetadata::reset();
     auto *arg = static_cast<uint16_t *>(malloc(sizeof(uint16_t)));
@@ -599,6 +808,8 @@ void stop()
     }
 }
 
+void set_muted(bool muted) { s_muted.store(muted); }
+
 bool is_running() { return s_running.load(); }
 State state() { return s_state.load(); }
 unsigned buffered_segments() { return s_buffered.load(); }
@@ -607,6 +818,12 @@ AudioInfo audio_info()
 {
     const uint32_t pcm = s_pcm_format.load();
     return {s_ts_kbps.load(), pcm >> 8, static_cast<uint8_t>(pcm & 0xff)};
+}
+
+SegmentInfo segment_info()
+{
+    std::lock_guard<std::mutex> lock(s_segment_mutex);
+    return s_segment_info;
 }
 
 const char *state_text()
