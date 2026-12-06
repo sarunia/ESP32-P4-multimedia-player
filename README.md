@@ -1,28 +1,54 @@
 # ESP32-P4 Multimedia Player – ESP-Brookesia
 
-**Dwie natywne aplikacje audio dla Waveshare ESP32-P4-WIFI6-Touch-LCD-7B: radio internetowe OpenFM (HLS/AAC) oraz SD Audio Player (odtwarzanie plików z microSD), zintegrowane z fabrycznym środowiskiem ESP-Brookesia.**
+**Trzy natywne aplikacje audio dla Waveshare ESP32-P4-WIFI6-Touch-LCD-7B, zintegrowane z fabrycznym pulpitem ESP-Brookesia: OpenFM, SD Audio Player i InternetRadio. Wspólny stereofoniczny tor audio I²S0 / PCM5102A, bez Arduino Core.**
 
-![ESP-IDF](https://img.shields.io/badge/ESP--IDF-5.5.5-blue) ![ESP32-P4](https://img.shields.io/badge/Target-ESP32--P4-red) ![LVGL](https://img.shields.io/badge/LVGL-9.5.0-green) ![OpenFM](https://img.shields.io/badge/OpenFM-V0.8b-blue) ![SD Audio Player](https://img.shields.io/badge/SD%20Audio%20Player-V0.1b-blue) ![Status](https://img.shields.io/badge/Status-development-orange)
+![ESP-IDF](https://img.shields.io/badge/ESP--IDF-5.5.5-blue) ![ESP32-P4](https://img.shields.io/badge/Target-ESP32--P4-red) ![LVGL](https://img.shields.io/badge/LVGL-9.5.0-green) ![OpenFM](https://img.shields.io/badge/OpenFM-V0.8b-blue) ![SD Audio Player](https://img.shields.io/badge/SD%20Audio%20Player-V0.1f-blue) ![InternetRadio](https://img.shields.io/badge/InternetRadio-V0.1l-blue) ![Status](https://img.shields.io/badge/Status-development-orange)
 
-**Aktualizacja: 5 grudnia 2026 r.**
+**Aktualizacja: 6 grudnia 2026 r.**
 
 ## O projekcie
 
-Celem projektu jest rozbudowa fabrycznego firmware Waveshare o dwie samodzielne aplikacje audio dostępne z systemowego pulpitu ESP-Brookesia: OpenFM i SD Audio Player. Projekt wykorzystuje doświadczenia i wybrane mechanizmy z wcześniejszego odtwarzacza OpenFM dla ESP32-S3, jednak warstwa sprzętowa, sieciowa i graficzna została dostosowana do natywnego ESP-IDF na ESP32-P4. Aplikacja nie wymaga Arduino Core.
+Celem projektu jest rozbudowa fabrycznego firmware Waveshare o trzy samodzielne aplikacje audio. Projekt wykorzystuje doświadczenia z wcześniejszych własnych odtwarzaczy ESP32-S3, jednak silniki, interfejs LVGL i warstwa sprzętowa zostały dostosowane do natywnego ESP-IDF na ESP32-P4. Fabryczny launcher i pozostałe aplikacje pozostają dostępne. Odtwarzacze korzystają ze wspólnych usług systemowych, Wi-Fi, ekranu dotykowego oraz zewnętrznego DAC.
 
-Nie zastępujemy całego fabrycznego środowiska własnym interfejsem: OpenFM i SD Audio Player są odrębnymi aplikacjami w istniejącym launcherze, korzystającymi ze wspólnych usług systemowych, ekranu dotykowego oraz systemowej obsługi dźwięku i Wi-Fi.
+| Aplikacja | Przeznaczenie | Najnowsza rewizja kodu | Stan |
+| --- | --- | --- | --- |
+| OpenFM | 200 pozycji katalogu, HLS/MPEG-TS/AAC, ID3 | V0.8b | Działający tor stereo; osobny odbiór całej rewizji nieudokumentowany |
+| SD Audio Player | MP3, FLAC, WAV, AAC z microSD | V0.1f | V0.1d potwierdzona na sprzęcie; nowsze listy i liczniki TEST |
+| InternetRadio | 18 banków, HTTP/HTTPS, MP3/AAC/FLAC/Ogg FLAC, M3U/PLS, pogoda i kalendarz | V0.1l | Potwierdzony odsłuch m.in. Joy Hits i Dance Wave; Auto Recovery w testach |
 
-**Stan rozwoju:** radio działa na rzeczywistym module Waveshare. Potwierdzono płynny odsłuch stereofoniczny przez zewnętrzny DAC PCM5102A, wzmacniacz i głośniki. V0.8 rozszerzyła działający interfejs o zegar cyfrowy, MUTE, PLAY/PAUSE i EXIT; wygląd został pozytywnie oceniony po wdrożeniu. Najnowsza rewizja kodu to **V0.8b**, obejmująca dodatkową diagnostykę segmentów HLS i poprawiony kolor identyfikatora stacji. Jej osobny test kompilacji i odsłuchu nie został jeszcze udokumentowany. V0.7 (Continuous I2S) pozostaje niewgraną wersją eksperymentalną i nie jest podstawą aktualnego silnika.
+Rewizje oznaczają najnowsze przygotowane poprawki, nie gwarancję pełnej zgodności wszystkich strumieni i formatów. Zmiany GUI, testy długotrwałe oraz odporność na błędy sieciowe są nadal rozwijane.
 
-**SD Audio Player:** pierwsza wersja została skompilowana i uruchomiona na urządzeniu; potwierdzono odtwarzanie plików z karty. V0.1a dodaje pełne przewijane nazwy i normalizację polskich znaków, a V0.1b usuwa skanowanie całego MP3/AAC przed startem, poprawia prezentację bitrate i kolor licznika. Kompilację firmware po zmianie FATFS potwierdzono; końcowe testy V0.1b na urządzeniu nie zostały jeszcze udokumentowane.
+## Zdjęcia i ikony aplikacji
 
-## Zdjęcia aplikacji
+### Własne ikony na pulpicie ESP-Brookesia
 
-| OpenFM – radio internetowe | SD Audio Player – odtwarzacz plików |
+[![Ikony OpenFM, SD Audio Player i InternetRadio](pictures/Multimedia_Icons_preview.png)](pictures/Multimedia_Icons_preview.png)
+
+Podgląd zestawu trzech ikon. Każda ma 112 × 112 px, format LVGL ARGB8888 i przezroczyste narożniki. Dane bitmapowe są zapisane w nagłówkach C++ `img_app_openfm.hpp`, `img_app_sdaudioplayer.hpp` i `img_app_internetradio.hpp` oraz kompilowane do firmware. Pliki PNG nie są wymagane do uruchomienia.
+
+### Fotografie urządzenia
+
+| OpenFM – radio HLS | SD Audio Player – odtwarzacz microSD |
 | :---: | :---: |
 | [![OpenFM](pictures/20261205_123631.jpg)](pictures/20261205_123631.jpg) | [![SD Audio Player](pictures/20261205_162846.jpg)](pictures/20261205_162846.jpg) |
 
-Zdjęcia modułu z 5 grudnia 2026 r. Kliknięcie fotografii otwiera plik w pełnej rozdzielczości. Ścieżki są względne wobec głównego katalogu repozytorium.
+### InternetRadio / aktualny zestaw aplikacji – fotografia z 6 grudnia
+
+[![ESP32-P4 Multimedia Player – fotografia urządzenia](pictures/20261206_161612.jpg)](pictures/20261206_161612.jpg)
+
+Kliknięcie fotografii otwiera plik w pełnej rozdzielczości. Ścieżki są względne wobec głównego katalogu repozytorium. Fotografie dokumentują poszczególne etapy rozwoju, więc mogą przedstawiać wcześniejsze wersje GUI.
+
+## Spis treści
+
+- [OpenFM – funkcjonalność](#funkcjonalność-openfm)
+- [Platforma sprzętowa](#platforma-sprzętowa)
+- [Architektura OpenFM](#architektura-openfm)
+- [SD Audio Player](#sd-audio-player--odtwarzacz-plików-audio)
+- [InternetRadio](#internetradio--uniwersalne-radio-internetowe)
+- [Struktura komponentów](#struktura-komponentów)
+- [Kompilacja i instalacja](#kompilacja-i-instalacja)
+- [Diagnostyka](#diagnostyka)
+- [Plan dalszego rozwoju](#plan-dalszego-rozwoju)
 
 ## Funkcjonalność OpenFM
 
@@ -52,7 +78,7 @@ Katalog nie stanowi gwarancji dostępności wszystkich 200 transmisji: identyfik
 | Łączność | ESP32-C6, Wi-Fi 6 w paśmie 2,4 GHz; komunikacja z P4 przez SDIO |
 | Wyświetlacz | 7 cali, IPS, 1024 × 600, MIPI-DSI |
 | Kontroler LCD / dotyku | EK79007 / GT911 |
-| Aktualne wyjście audio obu aplikacji | PCM5102A, I²S0, stereofoniczne wyjście liniowe do wzmacniacza |
+| Aktualne wyjście audio trzech aplikacji | PCM5102A, I²S0, stereofoniczne wyjście liniowe do wzmacniacza |
 | Fabryczny tor audio | ES8311 / I²S1, lokalny głośnik; zachowany dla pozostałych aplikacji |
 | Pamięć masowa | microSD, FAT32, montowanie `/sdcard` przez BSP |
 | Rozbudowa | odbiornik IR, wizualizacja audio |
@@ -248,12 +274,12 @@ Identyfikator i pozycja katalogowa pozostają w jednym wierszu, w czcionce Monts
 
 ## SD Audio Player – odtwarzacz plików audio
 
-Nowa aplikacja powstała na bazie interfejsu OpenFM V0.8b i doświadczeń z FilePlayera dla ESP32-S3. Jest osobnym komponentem C++ w ESP-IDF, nie zastępuje OpenFM ani fabrycznego MusicPlayera. Obie aplikacje mają te same proporcje paneli, styl klawiatury, cyfrowy zegar oraz systemowy suwak głośności.
+Nowa aplikacja powstała na bazie interfejsu OpenFM V0.8b i doświadczeń z FilePlayera dla ESP32-S3. Jest osobnym komponentem C++ w ESP-IDF, nie zastępuje OpenFM ani fabrycznego MusicPlayera. Wszystkie trzy aplikacje mają zbliżone proporcje paneli, styl klawiatury, cyfrowy zegar oraz systemowy suwak głośności.
 
 ### Funkcje i nawigacja
 
 - Katalog główny i podfoldery karty SD; naturalne sortowanie nazw (np. 2 przed 10), pomijanie katalogów systemowych i ukrytych wpisów.
-- Lista folderów i plików z 12 widocznymi pozycjami, wybór dotykiem, numerem lub strzałkami. OK na folderze otwiera listę plików; OK na pliku rozpoczyna odtwarzanie.
+- Lista folderów i plików: od V0.1e ciągłe przewijanie dotykowe LVGL z bezwładnością, automatycznym paskiem przewijania i zaznaczeniem; wybór dotykiem, numerem lub strzałkami. OK na folderze otwiera listę plików; OK na pliku rozpoczyna odtwarzanie.
 - Automatyczne przejście do następnego pliku i kolejnego folderu; po ostatnim utworze odtwarzanie kończy się.
 - Wykonawca, tytuł, album, rok, format, pełna nazwa folderu i pliku; długie wartości przewijają się poziomo.
 - Czas bieżącego utworu i jego całkowita długość oraz pasek postępu (wskaźnik, nie suwak przewijania).
@@ -288,7 +314,7 @@ Przykład widoku informacji (wartości ilustracyjne):
 
 ```text
 SD AUDIO PLAYER
-PLIK 3/18 | FOLDER 5/42
+[ PLIK  3 / 18 ]   [ FOLDER  5 / 42 ]
 WYKONAWCA: Dire Straits
 TYTUL UTWORU: Sultans of Swing
 ALBUM: Dire Straits
@@ -300,7 +326,7 @@ Odtwarzanie z karty SD
 02:14 / 05:48
 ```
 
-Licznik plików i folderów ma kolor `#FF5050` i czcionkę Montserrat 22, analogicznie do identyfikatora OFM. Parametry audio są w magencie, status w pomarańczowym, zegar w cyjanie. Polskie znaki diakrytyczne są zamieniane na odpowiedniki ASCII wyłącznie w GUI; rzeczywiste ścieżki UTF-8 na karcie pozostają bez zmian. Docelowo można rozszerzyć fonty LVGL o polskie glify.
+Od V0.1f druga linia zawiera osobne pola PLIK i FOLDER w stylu Hi-Fi: aktualne numery w Montserrat 26 (cyjan `#00FFFF` i róż `#FF69B4`), liczby całkowite w Montserrat 16, kolor `#A0B4C5`. V0.1d rozdziela czas bieżący i całkowity nad paskiem postępu, z krótszym suwakiem głośności i procentem po prawej. Parametry audio są w magencie, status w pomarańczowym, zegar w cyjanie. Polskie znaki diakrytyczne są zamieniane na odpowiedniki ASCII wyłącznie w GUI; rzeczywiste ścieżki UTF-8 na karcie pozostają bez zmian. Docelowo można rozszerzyć fonty LVGL o polskie glify.
 
 ### Karta SD i konfiguracja FATFS
 
@@ -345,7 +371,111 @@ flowchart TD
     RADIO[OpenFM] -. alternatywne użycie .-> I2S
 ```
 
-Worker odczytuje plik porcjami 32 KiB w PSRAM, dekoduje i przesyła PCM do I²S0. DAC pracuje z częstotliwością wynikającą z pliku, bez wymuszania 48 kHz. Wyjście ma obecnie 16 bitów; próbki 24/32 bit są przeliczane, więc nie jest to tor bit-perfect dla materiału Hi-Res. Obsługiwane są mono i stereo. Limit pliku wynika m.in. z zakresu `fseek`/`ftell` (około 2 GiB). W trakcie pauzy do aktywnego DAC są przekazywane zera. SD Audio Player sprawdza stan OpenFM przed zajęciem I²S0. Aplikacje należy przełączać przez EXIT; jednoczesne odtwarzanie nie jest przewidziane. Testy przełączania w obu kierunkach pozostają częścią odbioru.
+Worker odczytuje plik porcjami 32 KiB w PSRAM, dekoduje i przesyła PCM do I²S0. DAC pracuje z częstotliwością wynikającą z pliku, bez wymuszania 48 kHz. Wyjście ma obecnie 16 bitów; próbki 24/32 bit są przeliczane, więc nie jest to tor bit-perfect dla materiału Hi-Res. Obsługiwane są mono i stereo. Limit pliku wynika m.in. z zakresu `fseek`/`ftell` (około 2 GiB). W trakcie pauzy do aktywnego DAC są przekazywane zera. SD Audio Player sprawdza stan OpenFM przed zajęciem I²S0; InternetRadio sprawdza oba pozostałe silniki. Zawsze należy zamykać aktywną aplikację przez EXIT przed przejściem do kolejnej. Aplikacje należy przełączać przez EXIT; jednoczesne odtwarzanie nie jest przewidziane. Testy przełączania w obu kierunkach pozostają częścią odbioru.
+
+## InternetRadio – uniwersalne radio internetowe
+
+Trzecia aplikacja, oparta na układzie SD Audio Player oraz bankach wcześniejszego projektu ESP32-S3. W odróżnieniu od OpenFM nie jest związana z jednym dostawcą HLS. Najnowsza wersja silnika: **V0.1l Auto Recovery TEST**, GUI: V0.1k.
+
+### Banki i sterowanie
+
+- 18 banków, do 99 poprawnych pozycji w każdym (maksymalnie 1782 miejsca, nie gwarantowana liczba aktywnych stacji).
+- Podstawowe źródło: [ESP32_stream](https://github.com/sarunia/ESP32_stream), pliki `radio_v2_bank_01` … `radio_v2_bank_18` z gałęzi `main`. Awaryjnie `/bank01.txt` … `/bank18.txt` na microSD.
+- Format: nazwa stacji i URL HTTP/HTTPS w jednym wierszu. Puste, komentarze i niepoprawne wpisy są pomijane. Końcowe oznaczenia `Bank X Stacja Y` usuwane są z prezentowanej nazwy. Adres strumienia pozostaje bez zmian.
+- Banki buforowane w RAM w bieżącej sesji; NVS `inet_radio` przechowuje ostatni bank i pozycje dla poszczególnych banków. Karta SD nie jest nadpisywana.
+- Dwa pola Hi-Fi w drugiej linii: STACJA (cyjan), BANK (róż), wartości bieżące Montserrat 26, sumy Montserrat 16. Długie nazwy i metadane przewijają się poziomo.
+- Od V0.1k lista stacji wykorzystuje ciągłe przewijanie LVGL, bezwładność, automatyczny pasek i przewijanie do zaznaczonej pozycji.
+
+```text
+Numer stacji / banku            EXIT
+  1       2       3       ↑
+  4       5       6       ↓
+  7       8       9       ←
+  C       0       OK      →
+ MUTE    PLAY     B+      B-
+LISTA STACJI / INFO       HH:MM:SS
+```
+
+| Sterowanie | Działanie |
+| --- | --- |
+| Cyfry, ↑ / ↓, dotyk | Wybór pozycji w bieżącym banku |
+| B+ / B− | Wybór oczekującego banku, bez natychmiastowej zmiany transmisji; numeracja zapętlona |
+| OK | Zatwierdzenie stacji albo banku, uruchomienie wybranej lub zapamiętanej stacji |
+| C | Anulowanie wyboru |
+| ← / → | Bezpośrednia zmiana stacji |
+| PLAY/PAUSE | Zatrzymanie lub ponowny start transmisji na żywo; bez timeshiftu |
+| MUTE | Wyciszenie cyfrowe bez zmiany nastawy głośności |
+| EXIT | Zatrzymanie audio i usług, zwolnienie zasobów, powrót do pulpitu |
+
+### Formaty transmisji i architektura
+
+| Format | Stan implementacji |
+| --- | --- |
+| MP3, AAC/HE-AAC (ADTS) | Bezpośrednie strumienie HTTP/HTTPS |
+| FLAC | Natywny strumień; zgodność zależy od dekodera i parametrów |
+| Ogg FLAC | Rozpakowanie Ogg do natywnego FLAC, potwierdzony odsłuch 44,1 i 48 kHz |
+| M3U, PLS | Rozwiązywanie adresów, również względnych i zagnieżdżonych; serwery alternatywne |
+| HLS / M3U8 | Nieobsługiwane w InternetRadio; OpenFM posiada osobny silnik HLS |
+| Ogg Vorbis / Opus | Nieobsługiwane |
+
+```mermaid
+flowchart TD
+    BANK[GitHub / microSD / NVS] --> UI[InternetRadio / LVGL]
+    UI --> URL[Oryginalny URL stacji]
+    URL --> HTTP[HTTP / HTTPS / przekierowania / M3U / PLS]
+    HTTP --> NET[inet_radio_net / ICY / Ogg FLAC]
+    NET --> BUF[Bufor strumienia 64 KiB PSRAM]
+    BUF --> DEC[inet_radio / dekoder Espressif]
+    DEC --> PCM[PCM / głośność / MUTE]
+    PCM --> DAC[I2S0 / PCM5102A / stereo]
+    NET --> META[ICY StreamTitle]
+    META --> UI
+    DEC --> UI
+    DEC -->|EOF / błąd / watchdog| RETRY[Auto Recovery / backoff]
+    RETRY --> URL
+    SERVICES[radio_services / pogoda / kalendarz] --> UI
+```
+
+Producent `inet_radio_net` (priorytet 4, stos 12 288 B) pobiera dane i usuwa bloki ICY, a konsument `inet_radio` (priorytet 5, stos 24 576 B) dekoduje próbki. Bufor FreeRTOS StreamBuffer ma pojemność 64 KiB w PSRAM; wstępne buforowanie do 12 KiB lub maks. 3 s. Zadanie `radio_services` obsługuje banki, pogodę i kalendarz niezależnie od audio. Przy zmianie stacji i ponownym połączeniu dekoder i I²S są inicjalizowane od nowa.
+
+Parametry audio: bitrate z dekodera lub ICY, w razie braku oszacowanie na podstawie danych i próbek; częstotliwość PCM, liczba bitów zgłoszona przez dekoder, format. Wyjście fizyczne I²S0 jest stereo 16-bit. Nie jest to tor bit-perfect dla 24/32-bitowych nagrań. `StreamTitle` ICY dzielony jest na wykonawcę i tytuł wg separatora ` - `; metadane zależą od nadawcy i mogą wyprzedzać audio.
+
+### Ogg FLAC i playlisty
+
+Parser `RadioOggFlac.hpp` składa pakiety ze stron Ogg, rozpoznaje mapowanie FLAC 1.0, przekazuje STREAMINFO oraz ramki do dekodera. Serwery live mogą odtworzyć nagłówki, po czym przeskoczyć z numeru strony 1 lub 2 do aktualnej strony transmisji. V0.1f–h umożliwiają taki start, V0.1l dodatkowo obsługuje nieznaną liczbę nagłówków (`00 00`) i rozpoznawanie metadanych. Kontrole ciągłości właściwego audio pozostają aktywne. Nie jest to ogólny demultiplekser wszystkich kodeków Ogg.
+
+`RadioPlaylist.hpp` rozpoznaje M3U/PLS na podstawie MIME, URL lub treści, rozwiązuje adresy względne, usuwa powtórzenia i ogranicza zagnieżdżenie do czterech poziomów. HLS jest rozpoznawane i odrzucane, a nie interpretowane jako zwykła lista serwerów. V0.1l ręcznie obsługuje przekierowania HTTP/HTTPS, również HTTPS → HTTP; dla połączeń HTTPS zachowuje weryfikację certyfikatów. Przejście na HTTP oznacza brak szyfrowania transmisji. Limit sześciu prób w pętli przekierowań i 24 odwiedzonych adresów ogranicza zapętlenie. Playlisty są ograniczone do 32 KiB.
+
+### Auto Recovery – V0.1l TEST
+
+Po EOF, błędzie połączenia, parsera lub dekodowania silnik zwalnia zasoby, a następnie ponawia sesję od oryginalnego URL z banku, aby uzyskać świeżą playlistę, adres docelowy lub token (jeżeli dostawca wydaje go w odpowiedzi). Próby trwają, dopóki użytkownik nie zatrzyma transmisji lub nie wybierze innej stacji.
+
+| Parametr | Wartość |
+| --- | --- |
+| Timeout klienta HTTP | 5 s |
+| Watchdog braku danych sieciowych | 10 s |
+| Watchdog braku postępu PCM | 15 s |
+| Przerwy między próbami | 1, 3, 5, 10, następnie 30 s |
+| Reset licznika prób | po sesji z co najmniej 60 s od pierwszego PCM do późniejszego PCM |
+| User-Agent | `ESP32-P4 Internet Radio` |
+
+Watchdog jest kontrolą postępu wykonywaną w pętli silnika, nie niezależnym nadzorcą wymuszającym przerwanie całkowicie zablokowanego dekodera. Zamykanie może czekać na zakończenie operacji sieciowej. HTTP 403 jest raportowane jako odmowa dostępu; ponawianie nie usuwa ograniczeń dostawcy. Adresy diagnostyczne są logowane bez części zapytania URL. Automatyczne odzyskiwanie i przełączanie alternatywnych serwerów wymagają dalszych testów długotrwałych.
+
+### Pogoda i kalendarz
+
+Pogodynka OpenWeatherMap dla Piły: temperatura, opis i ikona, rotacyjne informacje o ciśnieniu, wilgotności, temperaturze odczuwalnej, wietrze, porywach, wschodzie i zachodzie słońca. Pobieranie HTTPS co 10 minut; rotacja co 10 s. Aby włączyć pogodę, zapisz własny klucz API w jednej linii pliku `weather_key.txt` w katalogu głównym microSD. Nie publikuj go. Bez klucza radio nadal działa.
+
+Kalendarz pobiera informacje z [Kalendarza Świąt](https://www.kalendarzswiat.pl/dzisiaj) co godzinę. Lokalna data, dzień roku, tydzień ISO i liczba dni do końca roku pochodzą z czasu systemowego; dane dodatkowe obejmują imieniny, święta, informacje astronomiczne, przysłowie i cytat, zależnie od dostępności strony. Dane astronomiczne z kalendarza dotyczą Warszawy, pogodowe Piły. Parser HTML oczyszcza znaczniki, encje i zbędne odstępy. Zmiana struktury witryny może ograniczyć dostępność informacji.
+
+Od V0.1i usunięto małą kartkę kalendarza i przeznaczono pełną szerokość lewego panelu na tekst. Kolejne informacje nie są przełączane co sztywne 10 s: pauza początkowa 1 s, przewijanie 35 px/s do końca, pauza końcowa 3 s i następna informacja. Krótkie wpisy pozostają widoczne około 4 s. Zegar i data używają CET/CEST.
+
+### Potwierdzone testy i otwarte zagadnienia
+
+- Joy Hits Radio (17/54) – Ogg FLAC po poprawce Live Join.
+- Dance Wave (17/52) – playlisty M3U i Ogg FLAC po V0.1g; użytkownik potwierdził odtwarzanie stacji.
+- Logi sprzętowe potwierdzają inicjalizację FLAC/Ogg 44,1 oraz 48 kHz i I²S0 dla `audio/ogg` oraz `application/ogg`, także w obecności ICY.
+- Nie wszystkie adresy banków działają; występowały HTTP 403, timeouty, reset TCP i przekierowania HTTPS → HTTP. Nie wszystkie można naprawić po stronie odtwarzacza.
+- Zgłoszona krótka przerwa FLAC podczas otwierania listy stacji: prawdopodobne obciążenie tworzeniem obiektów LVGL; wymaga pomiaru. Plan V0.1m: cache listy per bank, rozważenie bufora 256 KiB i diagnostyka niedoborów audio. **Nie wdrożono jeszcze tych zmian.**
 
 ## Struktura komponentów
 
@@ -362,14 +492,27 @@ firmware/brookesia/
 │   │   ├── OpenFmEngine.hpp
 │   │   ├── OpenFmClockDigits.hpp
 │   │   ├── OpenFmMetadata.cpp
-│   │   └── OpenFmMetadata.h
+│   │   ├── OpenFmMetadata.h
+│   │   └── img_app_openfm.hpp
 │   ├── SDAudioPlayer/
 │   │   ├── CMakeLists.txt
 │   │   ├── SDAudioPlayer.cpp / .hpp
 │   │   ├── SDAudioEngine.cpp / .hpp
 │   │   ├── SDFileCatalog.cpp / .hpp
 │   │   ├── SDMetadata.cpp / .hpp
-│   │   └── SDClockDigits.hpp
+│   │   ├── SDClockDigits.hpp
+│   │   └── img_app_sdaudioplayer.hpp
+│   ├── InternetRadio/
+│   │   ├── CMakeLists.txt
+│   │   ├── InternetRadio.cpp / .hpp
+│   │   ├── RadioEngine.cpp / .hpp
+│   │   ├── RadioServices.cpp / .hpp
+│   │   ├── RadioParsers.hpp
+│   │   ├── RadioPlaylist.hpp
+│   │   ├── RadioOggFlac.hpp
+│   │   ├── RadioWeatherIcon.hpp
+│   │   ├── RadioClockDigits.hpp
+│   │   └── img_app_internetradio.hpp
 │   ├── board/
 │   └── ... (pozostałe komponenty fabryczne)
 ├── main/idf_component.yml
@@ -390,6 +533,11 @@ firmware/brookesia/
 | SDFileCatalog | Skanowanie i naturalne sortowanie zawartości karty |
 | SDMetadata | Metadane, formaty i obliczanie czasu utworu |
 | SDClockDigits.hpp | Bitmapy cyfr zegara odtwarzacza SD |
+| InternetRadio | GUI, wybór banków, stacje, kalendarz i zegar |
+| RadioEngine | HTTP/HTTPS, dekodowanie, ICY, Auto Recovery |
+| RadioServices | Banki, NVS, pogoda, kalendarz |
+| RadioParsers / RadioPlaylist / RadioOggFlac | Parsery tekstu, playlist i Ogg FLAC |
+| img_app_*.hpp | Bitmapy ikon launchera |
 | CMakeLists.txt | Rejestracja komponentów i zależności ESP-IDF |
 
 ## Organizacja pamięci Flash
@@ -406,7 +554,7 @@ W stosunku do wcześniejszego układu projektu powiększono partycję FACTORY z 
 | factory | `0x200000` | 10 MiB |
 | storage | `0xC00000` | 6 MiB |
 
-Tablica partycji w tej kompilacji znajduje się pod `0x9000`. Dla porównania firmware V0.3 zajmował `0x836700` B (około 8,21 MiB), a V0.5b `0x8379C0` B. W V0.5b pozostawało `0x1C8640` B (około 18% partycji). Ostatnia udokumentowana udana kompilacja z SD Audio Player i zmianą FATFS: `0x84C3F0` B (8,30 MiB); wolne `0x1B3C10` B (1,70 MiB, 17%). Nie jest to pomiar końcowej kompilacji V0.1b.
+Tablica partycji w tej kompilacji znajduje się pod `0x9000`. Dla porównania firmware V0.3 zajmował `0x836700` B (około 8,21 MiB), a V0.5b `0x8379C0` B. W V0.5b pozostawało `0x1C8640` B (około 18% partycji). Ostatnia udokumentowana udana kompilacja z SD Audio Player i zmianą FATFS: `0x84C3F0` B (8,30 MiB); wolne `0x1B3C10` B (1,70 MiB, 17%). Jest to historyczny pomiar sprzed dodania InternetRadio i ikon; aktualny rozmiar należy odczytać z `idf.py build`.
 
 > [!WARNING]
 > Powyższy układ dotyczy zmodyfikowanego projektu, a nie wszystkich wersji fabrycznego firmware. Przed pierwszą instalacją należy wykonać kopię pełnej pamięci Flash i zweryfikować układ partycji. Samo `app-flash` nie przenosi STORAGE ani nie aktualizuje tablicy partycji.
@@ -419,7 +567,8 @@ Tablica partycji w tej kompilacji znajduje się pod `0x9000`. Dla porównania fi
 - ESP-IDF 5.5.5, poprawnie skonfigurowane narzędzia RISC-V i środowisko Pythona.
 - Docelowy układ `esp32p4`, właściwa konfiguracja BSP dla `esp32_p4_wifi6_touch_lcd_7b`.
 - Komponent OpenFM w `components/OpenFM` oraz zależność `espressif/esp_audio_codec` w wersji `2.4.1` w istniejącym `main/idf_component.yml`.
-- Komponent `components/SDAudioPlayer` obok OpenFM, włączona obsługa LFN/UTF-8 w FATFS oraz odpowiednie dekodery plikowe. Aktualizacja SD do V0.1b obejmuje `SDAudioPlayer.cpp`, `SDAudioEngine.cpp`, `SDMetadata.cpp`; pozostałe pliki z V0.1 należy zachować.
+- Komponent `components/SDAudioPlayer` obok OpenFM, włączona obsługa LFN/UTF-8 w FATFS oraz odpowiednie dekodery plikowe. Komplet aktualnego komponentu SD V0.1f wraz z silnikiem i katalogiem z wcześniejszych rewizji.
+- Komplet `components/InternetRadio` (GUI V0.1k, silnik/parser V0.1l, usługi kalendarza V0.1a i parser V0.1c). Zachowaj wszystkie nagłówki ikon i istniejące zależności. Archiwa poprawek są przyrostowe, nie stanowią samodzielnego projektu.
 - Włączona obsługa dekodera TS i AAC w konfiguracji ESP Audio Codec; zachowane ustawienia fabrycznego BSP.
 - Partycja aplikacji wystarczająca dla aktualnego firmware.
 - Aktualny `board_codec.c` z obsługą głośności systemowej z etapu V0.6 oraz `CMakeLists.txt` komponentu OpenFM z etapu V0.6g (m.in. zależności `esp_driver_pcnt`, `esp_timer`, `esp_driver_gpio`, `esp_http_client`, `json`, `mbedtls`).
@@ -459,7 +608,7 @@ Monitor zatrzymujemy klawiszami `Ctrl + ]`. Przy pierwszej instalacji lub zmiani
 Archiwa ZIP mogą zachowywać starsze daty modyfikacji plików. Jeżeli po podmianie kodu Ninja nie przebudowuje OpenFM, można zaktualizować znaczniki czasu:
 
 ```powershell
-Get-ChildItem components\OpenFM -File | ForEach-Object {
+Get-ChildItem components\OpenFM, components\SDAudioPlayer, components\InternetRadio -File | ForEach-Object {
     $_.LastWriteTime = Get-Date
 }
 idf.py build
@@ -490,6 +639,22 @@ OpenFM_ENGINE: Played HLS segment ...; queue=...; rebuffer=0; DMA underrun delta
 
 W przypadku SD Audio Player szukaj komunikatów `SD_AUDIO` dotyczących otwierania pliku, formatu, czasu oraz konfiguracji `I2S0 stereo 16-bit`. Przy problemach z nazwami sprawdź LFN/UTF-8 w `sdkconfig`. Testuj osobno MP3, FLAC, WAV i AAC, pauzę, następny utwór oraz zwalnianie I²S przy EXIT.
 
+### Diagnostyka InternetRadio i czas systemowy
+
+W monitorze `idf.py -p COM4 monitor` szukaj `INET_RADIO`, `INET_SERVICES`, `AUD_Dec_Parse`. Przykładowe komunikaty:
+
+```text
+INET_RADIO: HTTP status 200, type=audio/ogg, ICY interval=0
+AUD_Dec_Parse: FLAC sample_rate 44100 duration:0 max_frame:20480
+INET_RADIO: I2S0 stereo 16-bit, 44100 Hz GPIO2/3/4
+INET_RADIO: Session interrupted: ...
+INET_RADIO: Session attempt ...
+```
+
+HTTP 200 nie gwarantuje prawidłowego audio. `OGG ERROR` dotyczy kontenera, HTTP 403 odmowy dostępu, a `Connection reset by peer` i `select() timeout` warstwy sieciowej. Przy zgłoszeniu podaj bank, stację, czas i log. Nie publikuj prywatnych tokenów.
+
+Fabryczny zegar launchera może mieć ustawienie `CST-8` (UTC+8). Dla Polski w fabrycznym komponencie Settings należy zweryfikować i w razie potrzeby zmienić TZ na `CET-1CEST,M3.5.0/2,M10.5.0/3` oraz wykonać `tzset()`. Opcjonalny serwer NTP: `pl.pool.ntp.org`. To osobna poprawka systemowa; aplikacje przeliczają UTC na CET/CEST samodzielnie. Nie należy dodawać przesunięcia czasu do wyniku NTP.
+
 ## Plan dalszego rozwoju
 
 - [x] Integracja aplikacji z ESP-Brookesia.
@@ -508,8 +673,15 @@ W przypadku SD Audio Player szukaj komunikatów `SD_AUDIO` dotyczących otwieran
 - [x] Implementacja metadanych ID3 / FLAC, nawigacji po folderach i plikach oraz paska postępu.
 - [x] Zmiana konfiguracji FATFS dla długich nazw i UTF-8; udana kompilacja.
 - [x] Implementacja szybkiego startu i poprawki bitrate w SD V0.1b.
-- [ ] Końcowe testy SD V0.1b: wszystkie formaty, bitrate, pełne nazwy, czas, pauza, przełączanie OpenFM/SD.
-- [ ] SD: RANDOM, zapamiętywanie ostatniego pliku, odliczanie od końca, przewijanie utworu, dodatkowe formaty, własna ikona i asynchroniczne skanowanie.
+- [x] Potwierdzona praca SD V0.1d, czas i głośność.
+- [x] Kod płynnych list SD V0.1e i liczników Hi-Fi V0.1f.
+- [ ] Odbiór sprzętowy SD V0.1f, duże katalogi i wszystkie warianty formatów.
+- [ ] SD: RANDOM, zapamiętywanie ostatniego pliku, odliczanie od końca, przewijanie utworu, dodatkowe formaty i asynchroniczne skanowanie.
+- [x] Własne ikony wszystkich trzech aplikacji (112 × 112 ARGB8888).
+- [x] InternetRadio: 18 banków, ICY, FLAC/Ogg, M3U/PLS, pogoda i kalendarz.
+- [x] InternetRadio: kod Auto Recovery, ręczne przekierowania, watchdog postępu.
+- [ ] Testy długotrwałe V0.1l, utrata Wi-Fi, wygasające adresy, PLS i alternatywne serwery.
+- [ ] InternetRadio V0.1m: optymalizacja listy i buforów po pomiarach przerw FLAC.
 - [ ] Fonty LVGL z polskimi znakami.
 - [ ] Opcjonalne testy ciągłego I²S i docelowego 32-bitowego toru PCM.
 
@@ -539,6 +711,27 @@ W przypadku SD Audio Player szukaj komunikatów `SD_AUDIO` dotyczących otwieran
 | V0.1a | Pełne przewijane nazwy, transliteracja polskich znaków, poprawka czasu utworu; analiza pełnych MP3/AAC powodowała opóźnienie startu |
 | FATFS | Wykrycie wyłączonego LFN, zmiana konfiguracji długich nazw i UTF-8, udana kompilacja firmware |
 | V0.1b | Bitrate z dekodera lub wartość zastępcza, szybka analiza MP3/AAC bez skanowania całości, czerwony licznik PLIK/FOLDER; testy parsera na komputerze, test końcowy na sprzęcie nieudokumentowany |
+| V0.1c | Zmiana kolorystyki, uporządkowanie GUI |
+| V0.1d | Czas bieżący i całkowity, krótszy suwak i procent głośności; potwierdzona praca |
+| V0.1e | Płynne listy folderów i plików LVGL – TEST |
+| V0.1f | Osobne pola PLIK/FOLDER w stylu Hi-Fi – TEST |
+
+## Historia wersji InternetRadio
+
+| Wersja | Zakres |
+| --- | --- |
+| V0.1 | Samodzielna aplikacja, banki GitHub/SD, ICY, pogodynka i kalendarz |
+| V0.1a–b | Rzymski miesiąc i pełna data; oczyszczanie HTML |
+| V0.1c | B+/B− z zatwierdzaniem OK, usuwanie końcowych oznaczeń banku i stacji |
+| V0.1d–e | Ogg FLAC i diagnostyka nagłówków |
+| V0.1f | Live Join – potwierdzony odsłuch Joy Hits |
+| V0.1g | M3U/PLS – potwierdzona praca Dance Wave |
+| V0.1h | Live Join przy pominięciu opcjonalnych metadanych |
+| V0.1i | Kalendarz pełnej szerokości, przewijanie do końca i 3 s pauzy |
+| V0.1j | Pola STACJA/BANK w stylu Hi-Fi |
+| V0.1k | Płynna lista stacji LVGL |
+| V0.1l | Auto Recovery, ręczne przekierowania, watchdog, obsługa nieznanej liczby nagłówków Ogg FLAC – TEST |
+| V0.1m | Plan: optymalizacja listy i bufora; niewdrożona |
 
 ## Źródła i komponenty zewnętrzne
 
@@ -550,6 +743,10 @@ W przypadku SD Audio Player szukaj komunikatów `SD_AUDIO` dotyczących otwieran
 - [LVGL](https://github.com/lvgl/lvgl)
 - [Texas Instruments PCM5102A – dokumentacja producenta](https://www.ti.com/lit/ds/symlink/pcm5102a.pdf)
 - [OpenFM](https://open.fm/) – dostawca transmisji radiowych.
+- [ESP32_stream](https://github.com/sarunia/ESP32_stream) – własne banki stacji.
+- [OpenWeatherMap](https://openweathermap.org/api) – API pogody.
+- [Kalendarz Świąt](https://www.kalendarzswiat.pl/dzisiaj) – dodatkowe informacje kalendarzowe.
+- [RFC 9639 – FLAC](https://www.rfc-editor.org/rfc/rfc9639.html) – specyfikacja formatu i mapowania Ogg.
 
 Projekt jest niezależną modyfikacją, a nie oficjalną aplikacją Waveshare, Espressif ani OpenFM. Dostępność strumieni i sposób uzyskiwania adresów transmisji mogą zmieniać się niezależnie od projektu. Korzystanie z transmisji powinno respektować warunki usługodawcy i prawa do udostępnianych treści.
 
@@ -557,4 +754,4 @@ Projekt jest niezależną modyfikacją, a nie oficjalną aplikacją Waveshare, E
 
 Należy zachować oryginalne informacje o prawach autorskich oraz licencje kodu bazowego i bibliotek zewnętrznych. Licencję własnych modyfikacji należy określić w repozytorium zgodnie z licencjami wykorzystanych komponentów. Niniejszy README nie ustanawia nowej licencji. Przed publikacją bitmap czcionki DS_DIGII35pt7b należy zweryfikować warunki licencji i prawo do redystrybucji czcionki.
 
-Do publicznego repozytorium nie należy dodawać kopii całej pamięci Flash, zawartości NVS, danych dostępowych Wi-Fi, aktywnych tokenów transmisji ani prywatnych logów urządzenia.
+Do publicznego repozytorium nie należy dodawać kopii całej pamięci Flash, zawartości NVS, danych dostępowych Wi-Fi, aktywnych tokenów transmisji, `weather_key.txt` ani prywatnych logów urządzenia.
