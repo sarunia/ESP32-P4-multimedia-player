@@ -14,6 +14,7 @@ private:
  char _number[5]{};uint8_t _number_len=0;alignas(4) uint16_t _clock_pixels[180*36]{};char _clock_last[9]{};
  alignas(4) uint16_t _weather_pixels[48*48]{};std::string _weather_icon_last;
  lv_obj_t *_info_view=nullptr,*_list_view=nullptr,*_list_title=nullptr,*_station_list=nullptr,*_caption=nullptr,*_station_pos_label=nullptr,*_station_total_label=nullptr,*_bank_pos_label=nullptr,*_bank_total_label=nullptr,*_artist=nullptr,*_track=nullptr,*_station_label=nullptr,*_weather=nullptr,*_weather2=nullptr,*_weather_canvas=nullptr,*_calendar_view=nullptr,*_date=nullptr,*_calendar=nullptr,*_audio_info=nullptr,*_status_label=nullptr,*_volume_label=nullptr,*_volume_slider=nullptr,*_input_label=nullptr,*_view_button_label=nullptr,*_clock_canvas=nullptr,*_mute_label=nullptr,*_play_label=nullptr,*_bank_plus_label=nullptr,*_bank_minus_label=nullptr;
+ lv_obj_t *_diag_url=nullptr,*_diag_buffer=nullptr,*_diag_errors=nullptr,*_diag_session=nullptr;
  lv_timer_t *_status_timer=nullptr,*_calendar_timer=nullptr;
  std::vector<std::string> _calendar_pages;
  size_t _calendar_index=0;

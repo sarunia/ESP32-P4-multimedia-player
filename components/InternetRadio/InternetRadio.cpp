@@ -151,23 +151,33 @@ bool InternetRadio::run() {
     _artist=label(149,"-",0xC4FF00,&lv_font_montserrat_24,true);
     label(184,"TYTUL UTWORU",0x00FFFF,&lv_font_montserrat_16);
     _track=label(203,"-",0xC4FF00,&lv_font_montserrat_24,true);
-    _audio_info=label(242,"-- kb/s | -- Hz | -- bit",0xFF00FF,&lv_font_montserrat_22,true);
-    _status_label=label(272,"Ladowanie banku...",0xFFA600,&lv_font_montserrat_22,true);
-    label(310,"POGODA - PILA",0x00FFFF,&lv_font_montserrat_16);
+    _audio_info=label(236,"-- kb/s | -- Hz | -- bit",0xFF00FF,&lv_font_montserrat_22,true);
+    _status_label=label(263,"Ladowanie banku...",0xFFA600,&lv_font_montserrat_22,true);
+    // Two diagnostic rows. Keep live buffer data separate from scrolling errors
+    // so updating the percentage does not restart the text animation.
+    _diag_url=label(290,"URL: --",0xB0C4DE,&lv_font_montserrat_16,true);
+    _diag_buffer=label(310,"BUF: --",0x9CFF29,&lv_font_montserrat_16);
+    lv_obj_set_width(_diag_buffer,lv_pct(43));
+    lv_label_set_long_mode(_diag_buffer,LV_LABEL_LONG_CLIP);
+    _diag_errors=label(310,"HTTP -- | R:0 | P:0",0xB0C4DE,&lv_font_montserrat_16,true);
+    lv_obj_set_width(_diag_errors,lv_pct(55));
+    lv_obj_align(_diag_errors,LV_ALIGN_TOP_RIGHT,0,310);
+    _diag_session=label(330,"RX: -- | SESJA: -- | AUDIO: --",0xB0C4DE,&lv_font_montserrat_16,true);
+    label(350,"POGODA - PILA",0x00FFFF,&lv_font_montserrat_16);
     _weather_canvas=lv_canvas_create(_info_view);
     lv_canvas_set_buffer(_weather_canvas,_weather_pixels,48,48,LV_COLOR_FORMAT_RGB565);
-    lv_obj_align(_weather_canvas,LV_ALIGN_TOP_LEFT,0,330);
+    lv_obj_align(_weather_canvas,LV_ALIGN_TOP_LEFT,0,370);
     lv_obj_clear_flag(_weather_canvas,LV_OBJ_FLAG_CLICKABLE);
     radio_weather_icon::draw(_weather_pixels,"");
-    _weather=label(330,"Pobieranie pogody...",0xFFFFFF,&lv_font_montserrat_22,true);
-    _weather2=label(358,"-",0xB0C4DE,&lv_font_montserrat_16,true);
+    _weather=label(370,"Pobieranie pogody...",0xFFFFFF,&lv_font_montserrat_22,true);
+    _weather2=label(398,"-",0xB0C4DE,&lv_font_montserrat_16,true);
     lv_obj_set_x(_weather,60);lv_obj_set_x(_weather2,60);
     // Full-width calendar text; the viewport clips only the moving label.
-    _date=label(394,"--",0xFFD700,&lv_font_montserrat_22,true);
+    _date=label(422,"--",0xFFD700,&lv_font_montserrat_22,true);
     _calendar_view=lv_obj_create(_info_view);
     lv_obj_remove_style_all(_calendar_view);
     lv_obj_set_size(_calendar_view,lv_pct(100),24);
-    lv_obj_align(_calendar_view,LV_ALIGN_TOP_LEFT,0,430);
+    lv_obj_align(_calendar_view,LV_ALIGN_TOP_LEFT,0,450);
     lv_obj_clear_flag(_calendar_view,LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_OVERFLOW_VISIBLE);
     _calendar=lv_label_create(_calendar_view);
     lv_obj_set_style_text_color(_calendar,lv_color_hex(0xFFFFFF),0);
@@ -445,8 +455,8 @@ void InternetRadio::highlight(size_t i)
     }
     set_text(_input_label, std::to_string(_highlight + 1));
 }
-void InternetRadio::load_bank(int b){_bank_choice=0;_bank=(b-1+radio_services::BANK_COUNT)%radio_services::BANK_COUNT+1;_stations.clear();_station=0;_pending=false;_paused=false;radio_engine::stop();radio_services::request_bank(_bank);set_text(_station_label,"-");set_text(_artist,"-");set_text(_track,"-");refresh_indicators();set_text(_status_label,"Ladowanie banku...");show_view(View::Info);}
-void InternetRadio::start_station(size_t n){if(n>=count())return;_station=n;_pending=true;_paused=false;radio_engine::stop();set_text(_station_label,radio_parse::station_name(_stations[n].name));set_text(_artist,"-");set_text(_track,"-");set_text(_audio_info,"-- kb/s | -- Hz | -- bit");set_text(_status_label,"Laczenie...");refresh_indicators();set_text(_play_label,LV_SYMBOL_PAUSE);radio_services::save_selection(_bank,n);show_view(View::Info);}
+void InternetRadio::load_bank(int b){_bank_choice=0;_bank=(b-1+radio_services::BANK_COUNT)%radio_services::BANK_COUNT+1;_stations.clear();_station=0;_pending=false;_paused=false;radio_engine::stop();radio_services::request_bank(_bank);set_text(_station_label,"-");set_text(_artist,"-");set_text(_track,"-");refresh_indicators();set_text(_status_label,"Ladowanie banku...");set_text(_diag_url,"URL: --");set_text(_diag_buffer,"BUF: --");set_text(_diag_errors,"HTTP -- | R:0 | P:0");set_text(_diag_session,"RX: -- | SESJA: -- | AUDIO: --");show_view(View::Info);}
+void InternetRadio::start_station(size_t n){if(n>=count())return;_station=n;_pending=true;_paused=false;radio_engine::stop();set_text(_station_label,radio_parse::station_name(_stations[n].name));set_text(_artist,"-");set_text(_track,"-");set_text(_audio_info,"-- kb/s | -- Hz | -- bit");set_text(_status_label,"Laczenie...");lv_label_set_text(_diag_url,("URL: "+_stations[n].url).c_str());set_text(_diag_buffer,"BUF: --");set_text(_diag_errors,"HTTP -- | R:0 | P:0");set_text(_diag_session,"RX: -- | SESJA: -- | AUDIO: --");refresh_indicators();set_text(_play_label,LV_SYMBOL_PAUSE);radio_services::save_selection(_bank,n);show_view(View::Info);}
 void InternetRadio::next(int step){if(count())start_station((_station+count()+step)%count());}
 void InternetRadio::show_bank_choice(int bank){
     show_view(View::Info);
@@ -543,7 +553,33 @@ void InternetRadio::calendar_timer_cb(lv_timer_t *timer) {
     }
 }
 
-void InternetRadio::status_timer_cb(lv_timer_t*t){auto*s=static_cast<InternetRadio*>(lv_timer_get_user_data(t));if(!s)return;s->update_clock();if(s->_exit_requested){if(!radio_engine::running()&&!radio_services::running())s->notifyCoreClosed();return;}int vol=std::max(0,std::min(100,board_codec_volume_get()));if(lv_slider_get_value(s->_volume_slider)!=vol){lv_slider_set_value(s->_volume_slider,vol,LV_ANIM_OFF);lv_label_set_text_fmt(s->_volume_label,"GLOSNOSC %d%%",vol);}auto data=radio_services::snapshot();if(s->_weather_icon_last!=data.weather_icon){s->_weather_icon_last=data.weather_icon;radio_weather_icon::draw(s->_weather_pixels,data.weather_icon);lv_obj_invalidate(s->_weather_canvas);}set_text(s->_weather,data.weather);set_text(s->_weather2,data.weather_details.empty()?"-":data.weather_details[(lv_tick_get()/10000)%data.weather_details.size()]);set_text(s->_date,data.date);s->update_calendar_pages(data);if(data.bank==s->_bank&&data.generation!=s->_bank_generation){s->_bank_generation=data.generation;s->_stations=data.stations;s->refresh_caption();if(s->count()&&!s->_paused){const int choice=s->_bank_choice;s->start_station(std::min(radio_services::saved_station(s->_bank),s->count()-1));if(choice)s->show_bank_choice(choice); }else { if(s->_view==View::Stations){s->render_rows();s->highlight(s->_station);} set_text(s->_status_label,"Brak banku / stacji"); }}if(s->_pending){if(!radio_engine::running()&&!openfm_engine::is_running()&&!sd_engine::running()){s->_pending=false;if(!radio_engine::start(s->_stations[s->_station].url))set_text(s->_status_label,"Blad uruchomienia silnika");}return;}if(!s->count())return;auto i=radio_engine::info();set_text(s->_artist,i.artist.empty()?"-":i.artist);set_text(s->_track,i.title.empty()?"-":i.title);if(i.rate){char b[128];snprintf(b,sizeof(b),"%u kb/s | %u Hz | %u bit | %s",(unsigned)(i.bitrate/1000),(unsigned)i.rate,(unsigned)i.bits,i.format.c_str());set_text(s->_audio_info,b);}set_text(s->_status_label,s->_paused?"Pauza":i.status);set_text(s->_play_label,radio_engine::running()?LV_SYMBOL_PAUSE:LV_SYMBOL_PLAY);}
+void InternetRadio::status_timer_cb(lv_timer_t*t){auto*s=static_cast<InternetRadio*>(lv_timer_get_user_data(t));if(!s)return;s->update_clock();if(s->_exit_requested){if(!radio_engine::running()&&!radio_services::running())s->notifyCoreClosed();return;}int vol=std::max(0,std::min(100,board_codec_volume_get()));if(lv_slider_get_value(s->_volume_slider)!=vol){lv_slider_set_value(s->_volume_slider,vol,LV_ANIM_OFF);lv_label_set_text_fmt(s->_volume_label,"GLOSNOSC %d%%",vol);}auto data=radio_services::snapshot();if(s->_weather_icon_last!=data.weather_icon){s->_weather_icon_last=data.weather_icon;radio_weather_icon::draw(s->_weather_pixels,data.weather_icon);lv_obj_invalidate(s->_weather_canvas);}set_text(s->_weather,data.weather);set_text(s->_weather2,data.weather_details.empty()?"-":data.weather_details[(lv_tick_get()/10000)%data.weather_details.size()]);set_text(s->_date,data.date);s->update_calendar_pages(data);if(data.bank==s->_bank&&data.generation!=s->_bank_generation){s->_bank_generation=data.generation;s->_stations=data.stations;s->refresh_caption();if(s->count()&&!s->_paused){const int choice=s->_bank_choice;s->start_station(std::min(radio_services::saved_station(s->_bank),s->count()-1));if(choice)s->show_bank_choice(choice); }else { if(s->_view==View::Stations){s->render_rows();s->highlight(s->_station);} set_text(s->_status_label,"Brak banku / stacji"); }}if(s->_pending){if(!radio_engine::running()&&!openfm_engine::is_running()&&!sd_engine::running()){s->_pending=false;if(!radio_engine::start(s->_stations[s->_station].url))set_text(s->_status_label,"Blad uruchomienia silnika");}return;}if(!s->count())return;auto i=radio_engine::info();
+    // Preserve URL exactly as supplied by the engine (including query string).
+    const std::string url="URL: "+(i.url.empty()?std::string("--"):i.url);
+    if(url!=lv_label_get_text(s->_diag_url))lv_label_set_text(s->_diag_url,url.c_str());
+    char buf[64];
+    uint32_t color=0xB0C4DE;
+    if(i.buffer_capacity){
+        const unsigned percent=static_cast<unsigned>(uint64_t(i.buffer_bytes)*100/i.buffer_capacity);
+        snprintf(buf,sizeof(buf),"BUF %u/%uK %u%%",(unsigned)(i.buffer_bytes/1024),(unsigned)(i.buffer_capacity/1024),percent);
+        color=percent>=50?0x9CFF29:percent>=25?0xFFD700:percent>=10?0xFFA600:0xFF5050;
+    }else snprintf(buf,sizeof(buf),"BUF: --");
+    set_text(s->_diag_buffer,buf);
+    lv_obj_set_style_text_color(s->_diag_buffer,lv_color_hex(color),0);
+    const std::string diag="HTTP "+(i.http_status>0?std::to_string(i.http_status):std::string("--"))+
+        " | R:"+std::to_string(i.reconnects)+" | P:"+std::to_string(i.buffer_empty_events)+
+        " | PCM:"+std::to_string(i.pcm_gaps)+" | "+(i.last_error.empty()?std::string("Brak bledow"):i.last_error);
+    set_text(s->_diag_errors,diag);
+    // RX is a 3-second average of HTTP body bytes, not the codec bitrate.
+    char session_line[192];
+    const auto duration=[](uint32_t seconds){
+        char t[24];snprintf(t,sizeof(t),"%02u:%02u:%02u",(unsigned)(seconds/3600),(unsigned)(seconds/60%60),(unsigned)(seconds%60));return std::string(t);
+    };
+    const std::string rx=i.network_sample_valid?std::to_string(i.network_kbps)+"k":std::string("--");
+    const std::string stats=i.buffer_stats_valid?std::to_string(i.buffer_min_percent)+"%/"+std::to_string(i.buffer_avg_percent)+"%":"--/--";
+    snprintf(session_line,sizeof(session_line),"MIN/SR %s | RX %s | SESJA %s | AUDIO %s",stats.c_str(),rx.c_str(),duration(i.session_seconds).c_str(),duration(i.audio_seconds).c_str());
+    set_text(s->_diag_session,session_line);
+    set_text(s->_artist,i.artist.empty()?"-":i.artist);set_text(s->_track,i.title.empty()?"-":i.title);if(i.rate){char b[128];snprintf(b,sizeof(b),"%u kb/s | %u Hz | %u bit | %s",(unsigned)(i.bitrate/1000),(unsigned)i.rate,(unsigned)i.bits,i.format.c_str());set_text(s->_audio_info,b);}set_text(s->_status_label,s->_paused?"Pauza":i.status);set_text(s->_play_label,radio_engine::running()?LV_SYMBOL_PAUSE:LV_SYMBOL_PLAY);}
 void InternetRadio::update_clock()
 {
     if (!_clock_canvas) return;
