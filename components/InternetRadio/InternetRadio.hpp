@@ -1,0 +1,29 @@
+#pragma once
+#include "systems/phone/esp_brookesia_phone_app.hpp"
+#include "lvgl.h"
+#include "RadioServices.hpp"
+#include <cstdint>
+namespace esp_brookesia::apps {
+class InternetRadio final:public systems::phone::App {
+public: static InternetRadio *requestInstance(bool use_status_bar=false,bool use_navigation_bar=false); ~InternetRadio() override=default;
+protected: InternetRadio(bool,bool);bool run() override;bool back() override;bool close() override;bool init() override;bool deinit() override;bool pause() override;bool resume() override;
+private:
+ enum class View{Info,Stations}; static InternetRadio *_instance; View _view=View::Info;
+ std::vector<radio_services::Station> _stations; int _bank=1; int _bank_choice=0; unsigned _bank_generation=0; size_t _station=0,_highlight=0;
+ bool _paused=false,_muted=false,_exit_requested=false,_pending=false;
+ char _number[5]{};uint8_t _number_len=0;alignas(4) uint16_t _clock_pixels[180*36]{};char _clock_last[9]{};
+ alignas(4) uint16_t _weather_pixels[48*48]{};std::string _weather_icon_last;
+ lv_obj_t *_info_view=nullptr,*_list_view=nullptr,*_list_title=nullptr,*_station_list=nullptr,*_caption=nullptr,*_station_pos_label=nullptr,*_station_total_label=nullptr,*_bank_pos_label=nullptr,*_bank_total_label=nullptr,*_artist=nullptr,*_track=nullptr,*_station_label=nullptr,*_weather=nullptr,*_weather2=nullptr,*_weather_canvas=nullptr,*_calendar_view=nullptr,*_date=nullptr,*_calendar=nullptr,*_audio_info=nullptr,*_status_label=nullptr,*_volume_label=nullptr,*_volume_slider=nullptr,*_input_label=nullptr,*_view_button_label=nullptr,*_clock_canvas=nullptr,*_mute_label=nullptr,*_play_label=nullptr,*_bank_plus_label=nullptr,*_bank_minus_label=nullptr;
+ lv_timer_t *_status_timer=nullptr,*_calendar_timer=nullptr;
+ std::vector<std::string> _calendar_pages;
+ size_t _calendar_index=0;
+ uint32_t _calendar_started=0;
+ int32_t _calendar_distance=0;
+ bool _calendar_active=false,_calendar_visible=false,_calendar_end_hold=false;
+ void update_calendar_pages(const radio_services::Data &);
+ void begin_calendar_page(uint32_t);
+ static void calendar_timer_cb(lv_timer_t *);
+ size_t count()const;void refresh_caption();void refresh_indicators();void show_view(View);void render_rows();void highlight(size_t);void start_station(size_t);void load_bank(int);void choose_bank(int);void show_bank_choice(int);void next(int);void commit();void append_digit(char);void request_exit();void update_clock();
+ static void bank_plus_event(lv_event_t*);static void bank_minus_event(lv_event_t*);static void view_event(lv_event_t*);static void station_row_event(lv_event_t*);static void keypad_event(lv_event_t*);static void volume_event(lv_event_t*);static void mute_event(lv_event_t*);static void playback_event(lv_event_t*);static void exit_event(lv_event_t*);static void status_timer_cb(lv_timer_t*);
+};
+}

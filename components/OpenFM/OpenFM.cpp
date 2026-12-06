@@ -15,7 +15,7 @@
 #define ESP_UTILS_LOG_TAG "BS:OpenFM"
 #include "esp_lib_utils.h"
 
-LV_IMG_DECLARE(img_app_musicplayer);
+#include "img_app_openfm.hpp"
 
 namespace esp_brookesia::apps {
 
@@ -30,7 +30,7 @@ OpenFM *OpenFM::requestInstance(bool use_status_bar, bool use_navigation_bar)
 }
 
 OpenFM::OpenFM(bool use_status_bar, bool use_navigation_bar)
-    : App("OpenFM", &img_app_musicplayer, true, use_status_bar, use_navigation_bar)
+    : App("OpenFM", &img_app_openfm, true, use_status_bar, use_navigation_bar)
 {
 }
 

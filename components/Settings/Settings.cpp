@@ -39,10 +39,10 @@ namespace esp_brookesia::apps
     static void time_sync_notification_cb(struct timeval *tv)
     {
         (void)tv;
-        setenv("TZ", "CST-8", 1);
+        setenv("TZ", "CET-1CEST,M3.5.0/2,M10.5.0/3", 1);
         tzset();
         s_time_synced = true;
-        ESP_UTILS_LOGI("SNTP time synced, timezone CST-8 applied");
+        ESP_UTILS_LOGI("SNTP time synced, Poland CET/CEST applied");
     }
 
     static void start_time_sync_once()
@@ -54,7 +54,7 @@ namespace esp_brookesia::apps
         // Start SNTP only after the network stack has obtained an address.
         // This avoids retries while Wi-Fi is still connecting.
         esp_sntp_setoperatingmode(SNTP_OPMODE_POLL);
-        esp_sntp_setservername(0, "ntp.aliyun.com");
+        esp_sntp_setservername(0, "pl.pool.ntp.org");
         esp_sntp_set_time_sync_notification_cb(time_sync_notification_cb);
         esp_sntp_init();
         ESP_UTILS_LOGI("SNTP time sync started");

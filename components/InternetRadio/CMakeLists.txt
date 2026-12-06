@@ -1,0 +1,1 @@
+idf_component_register(SRCS "InternetRadio.cpp" "RadioEngine.cpp" "RadioServices.cpp" INCLUDE_DIRS "." REQUIRES brookesia_core board driver esp_audio_codec esp_driver_gpio esp_timer esp_http_client mbedtls json nvs_flash OpenFM SDAudioPlayer WHOLE_ARCHIVE)

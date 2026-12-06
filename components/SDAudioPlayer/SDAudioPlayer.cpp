@@ -16,7 +16,7 @@
 #define ESP_UTILS_LOG_TAG "BS:SDAudioPlayer"
 #include "esp_lib_utils.h"
 
-LV_IMG_DECLARE(img_app_musicplayer);
+#include "img_app_sdaudioplayer.hpp"
 
 namespace esp_brookesia::apps {
 
@@ -31,7 +31,7 @@ SDAudioPlayer *SDAudioPlayer::requestInstance(bool use_status_bar, bool use_navi
 }
 
 SDAudioPlayer::SDAudioPlayer(bool use_status_bar, bool use_navigation_bar)
-    : App("SDAudioPlayer", &img_app_musicplayer, true, use_status_bar, use_navigation_bar)
+    : App("SDAudioPlayer", &img_app_sdaudioplayer, true, use_status_bar, use_navigation_bar)
 {
 }
 
@@ -92,36 +92,98 @@ bool SDAudioPlayer::run() {
         auto *o=lv_label_create(_info_view);lv_obj_set_width(o,lv_pct(100));lv_obj_set_style_text_color(o,lv_color_hex(color),0);lv_obj_set_style_text_font(o,font,0);
         if(scroll)lv_label_set_long_mode(o,LV_LABEL_LONG_SCROLL_CIRCULAR);
         lv_label_set_text(o,t);lv_obj_align(o,LV_ALIGN_TOP_LEFT,0,y);return o;};
-    label(0,"SD AUDIO PLAYER",0x00FF7B,&lv_font_montserrat_24);
-    _id_label=label(37,"PLIK --/--  |  FOLDER --/--",0xFF5050,&lv_font_montserrat_22,true);
-    lv_obj_set_style_text_opa(_id_label,LV_OPA_COVER,0);
+    auto *heading = label(0,"SD AUDIO PLAYER",0x00FF7B,&lv_font_montserrat_24);
+    lv_obj_set_style_text_align(heading, LV_TEXT_ALIGN_CENTER, 0);
+
+    auto make_indicator = [&](const char *caption, uint32_t color, lv_obj_t *&value, lv_obj_t *&total, int x) {
+        auto *box = lv_obj_create(_info_view);
+        lv_obj_set_size(box, 196, 34);
+        lv_obj_align(box, LV_ALIGN_TOP_MID, x, 37);
+        lv_obj_set_style_bg_color(box, lv_color_hex(0x0F2236), 0);
+        lv_obj_set_style_border_color(box, lv_color_hex(0x1C7892), 0);
+        lv_obj_set_style_border_width(box, 1, 0);
+        lv_obj_set_style_radius(box, 10, 0);
+        lv_obj_set_style_pad_all(box, 0, 0);
+        lv_obj_clear_flag(box, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+
+        auto *caption_bg = lv_obj_create(box);
+        lv_obj_set_size(caption_bg, 74, lv_pct(100));
+        lv_obj_set_style_bg_color(caption_bg, lv_color_hex(0x102B41), 0);
+        lv_obj_set_style_border_width(caption_bg, 0, 0);
+        lv_obj_set_style_radius(caption_bg, 10, 0);
+        lv_obj_clear_flag(caption_bg, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_align(caption_bg, LV_ALIGN_LEFT_MID, 0, 0);
+
+        auto *name = lv_label_create(caption_bg);
+        lv_obj_set_style_text_font(name, &lv_font_montserrat_16, 0);
+        lv_obj_set_style_text_color(name, lv_color_hex(color), 0);
+        lv_label_set_text(name, caption);
+        lv_obj_center(name);
+
+        value = lv_label_create(box);
+        lv_obj_set_style_text_font(value, &lv_font_montserrat_26, 0);
+        lv_obj_set_style_text_color(value, lv_color_hex(color), 0);
+        lv_obj_set_width(value, 52);
+        lv_obj_set_style_text_align(value, LV_TEXT_ALIGN_CENTER, 0);
+        lv_label_set_text(value, "--");
+        lv_obj_align(value, LV_ALIGN_LEFT_MID, 75, 0);
+
+        total = lv_label_create(box);
+        lv_obj_set_style_text_font(total, &lv_font_montserrat_16, 0);
+        lv_obj_set_style_text_color(total, lv_color_hex(0xA0B4C5), 0);
+        lv_obj_set_width(total, 56);
+        lv_obj_set_style_text_align(total, LV_TEXT_ALIGN_CENTER, 0);
+        lv_label_set_text(total, "/ --");
+        lv_obj_align(total, LV_ALIGN_RIGHT_MID, -2, 0);
+    };
+    make_indicator("PLIK", 0x00FFFF, _file_pos_label, _file_total_label, -103);
+    make_indicator("FOLDER", 0xFF69B4, _folder_pos_label, _folder_total_label, 103);
+
     label(72,"WYKONAWCA",0x00FFFF,&lv_font_montserrat_16);
-    _artist=label(91,"-",0xFFFFFF,&lv_font_montserrat_24,true);
+    _artist=label(91,"-",0xC4FF00,&lv_font_montserrat_24,true);
     label(126,"TYTUL UTWORU",0x00FFFF,&lv_font_montserrat_16);
-    _track=label(145,"-",0xFFFFFF,&lv_font_montserrat_24,true);
+    _track=label(145,"-",0xC4FF00,&lv_font_montserrat_24,true);
     label(180,"ALBUM",0x00FFFF,&lv_font_montserrat_16);
-    _album=label(199,"-",0xFFFFFF,&lv_font_montserrat_24,true);
+    _album=label(199,"-",0xC4FF00,&lv_font_montserrat_24,true);
     _year=label(234,"ROK: -- | FORMAT: --",0x00FFFF,&lv_font_montserrat_16,true);
     label(260,"FOLDER",0x00FFFF,&lv_font_montserrat_16);
     _folder_label=label(279,"-",0xFFFFFF,&lv_font_montserrat_16,true);
     label(303,"PLIK",0x00FFFF,&lv_font_montserrat_16);
     _file_label=label(322,"-",0xFFFFFF,&lv_font_montserrat_16,true);
-    _audio_info=label(346,"-- kb/s | -- Hz | -- bit",0xFF00FF,&lv_font_montserrat_16,true);
-    _status_label=label(369,"Montowanie karty SD...",0xFFA600,&lv_font_montserrat_16,true);
-    _time_label=lv_label_create(_info_view);lv_obj_set_style_text_color(_time_label,lv_color_hex(0xFFD700),0);lv_obj_set_style_text_font(_time_label,&lv_font_montserrat_16,0);lv_label_set_text(_time_label,"00:00 / --:--");lv_obj_align(_time_label,LV_ALIGN_BOTTOM_LEFT,0,-135);
-    _progress=lv_bar_create(_info_view);lv_obj_set_size(_progress,lv_pct(100),8);lv_bar_set_range(_progress,0,1000);lv_obj_set_style_bg_color(_progress,lv_color_hex(0xFFD700),LV_PART_INDICATOR);lv_obj_align(_progress,LV_ALIGN_BOTTOM_MID,0,-111);
-    lv_obj_t *volume_title = lv_label_create(_info_view);
-    lv_label_set_text(volume_title, "GLOSNOSC SYSTEMOWA");
-    lv_obj_set_style_text_color(volume_title, lv_color_hex(0x9CFF29), 0);
-    lv_obj_align(volume_title, LV_ALIGN_BOTTOM_LEFT, 0, -72);
+    _audio_info=label(346,"-- kb/s | -- Hz | -- bit",0xFF00FF,&lv_font_montserrat_22,true);
+    _status_label=label(376,"Montowanie karty SD...",0xFFA600,&lv_font_montserrat_22,true);
+    // Current and total track time: align with the two ends of the progress bar.
+    _time_label = lv_label_create(_info_view);
+    lv_obj_set_style_text_color(_time_label, lv_color_hex(0xFFD700), 0);
+    lv_obj_set_style_text_font(_time_label, &lv_font_montserrat_26, 0);
+    lv_label_set_text(_time_label, "00:00");
+    lv_obj_align(_time_label, LV_ALIGN_BOTTOM_LEFT, 0, -112);
+
+    _total_time_label = lv_label_create(_info_view);
+    lv_obj_set_style_text_color(_total_time_label, lv_color_hex(0xFFD700), 0);
+    lv_obj_set_style_text_font(_total_time_label, &lv_font_montserrat_26, 0);
+    lv_label_set_text(_total_time_label, "--:--");
+    lv_obj_align(_total_time_label, LV_ALIGN_BOTTOM_RIGHT, 0, -112);
+
+    _progress=lv_bar_create(_info_view);lv_obj_set_size(_progress,lv_pct(100),8);lv_bar_set_range(_progress,0,1000);lv_obj_set_style_bg_color(_progress,lv_color_hex(0xFFD700),LV_PART_INDICATOR);lv_obj_align(_progress,LV_ALIGN_BOTTOM_MID,0,-94);
+
+    // Compact volume row. Keep the existing slider style and system volume.
+    _volume_slider = lv_slider_create(_info_view);
+    lv_obj_set_width(_volume_slider, lv_pct(58));
+    lv_obj_align(_volume_slider, LV_ALIGN_BOTTOM_LEFT, 8, -30);
 
     _volume_label = lv_label_create(_info_view);
     lv_obj_set_style_text_color(_volume_label, lv_color_hex(0x9CFF29), 0);
-    lv_obj_align(_volume_label, LV_ALIGN_BOTTOM_RIGHT, 0, -72);
+    lv_obj_set_style_text_font(_volume_label, &lv_font_montserrat_16, 0);
+    lv_obj_set_width(_volume_label, lv_pct(36));
+    lv_obj_set_style_text_align(_volume_label, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_label_set_text(_volume_label, "GLOSNOSC 0%");
+    lv_obj_align(_volume_label, LV_ALIGN_BOTTOM_RIGHT, 0, -30);
+    lv_obj_update_layout(_info_view);
+    // Match vertical centers, regardless of the theme's slider height.
+    lv_obj_align(_volume_label, LV_ALIGN_BOTTOM_RIGHT, 0,
+                 -30 + (lv_obj_get_height(_volume_label) - lv_obj_get_height(_volume_slider)) / 2);
 
-    _volume_slider = lv_slider_create(_info_view);
-    lv_obj_set_width(_volume_slider, lv_pct(100));
-    lv_obj_align(_volume_slider, LV_ALIGN_BOTTOM_MID, 0, -30);
     lv_slider_set_range(_volume_slider, 0, 100);
 
     int volume = board_codec_volume_get();
@@ -132,7 +194,7 @@ bool SDAudioPlayer::run() {
         volume = 100;
     }
     lv_slider_set_value(_volume_slider, volume, LV_ANIM_OFF);
-    lv_label_set_text_fmt(_volume_label, "%d%%", volume);
+    lv_label_set_text_fmt(_volume_label, "GLOSNOSC %d%%", volume);
     lv_obj_add_event_cb(_volume_slider, volume_event, LV_EVENT_VALUE_CHANGED, this);
 
     // Right panel: station navigation and numeric keypad.
@@ -186,10 +248,8 @@ bool SDAudioPlayer::run() {
     lv_obj_set_height(_station_list, 484);
     lv_obj_set_flex_flow(_station_list, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_scroll_dir(_station_list, LV_DIR_VER);
-    lv_obj_set_scrollbar_mode(_station_list, LV_SCROLLBAR_MODE_OFF);
-    lv_obj_clear_flag(_station_list, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_clear_flag(_station_list, LV_OBJ_FLAG_GESTURE_BUBBLE);
-    lv_obj_add_event_cb(_station_list, list_gesture, LV_EVENT_GESTURE, this);
+    lv_obj_set_scrollbar_mode(_station_list, LV_SCROLLBAR_MODE_AUTO);
+    lv_obj_add_flag(_station_list, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_SCROLL_MOMENTUM | LV_OBJ_FLAG_SCROLL_ELASTIC);
     lv_obj_set_style_bg_color(_station_list, lv_color_hex(0x071426), 0);
     lv_obj_set_style_border_width(_station_list, 0, 0);
     lv_obj_set_style_pad_all(_station_list, 3, 0);
@@ -319,41 +379,77 @@ static std::string folder_display(const std::string &path)
 static void set_text(lv_obj_t *label,const std::string &text){if(!label)return;const auto visible=display_text(text);if(visible!=lv_label_get_text(label))lv_label_set_text(label,visible.c_str());}
 size_t SDAudioPlayer::count() const {if(_view==View::Folders)return _folders.size();size_t f=_view==View::Files?_browse_folder:_folder;return f<_folders.size()?_folders[f].files.size():0;}
 void SDAudioPlayer::refresh_caption(){char b[100];snprintf(b,sizeof(b),"WYBOR %s | 1-%u",_view==View::Folders?"FOLDERU":"PLIKU",(unsigned)count());set_text(_caption,b);}
-void SDAudioPlayer::show_view(View view){_view=view;_gesture_pending=false;_number_len=0;_number[0]=0;lv_obj_set_style_text_color(_input_label,lv_color_hex(0x00FFFF),0);refresh_caption();if(view==View::Info){lv_obj_add_flag(_list_view,LV_OBJ_FLAG_HIDDEN);lv_obj_clear_flag(_info_view,LV_OBJ_FLAG_HIDDEN);set_text(_view_button_label,"LISTA FOLDEROW");set_text(_input_label,_folders.empty()?"-":std::to_string(_file+1));return;}
- lv_obj_add_flag(_info_view,LV_OBJ_FLAG_HIDDEN);lv_obj_clear_flag(_list_view,LV_OBJ_FLAG_HIDDEN);set_text(_view_button_label,"ODTWARZANIE / INFO");set_text(_list_title,(view==View::Folders?std::string("SD | LISTA FOLDEROW "):std::string("SD | LISTA PLIKOW "))+std::to_string(count()));_highlight=view==View::Folders?_folder:(_browse_folder==_folder?_file:0);if(_highlight>=count())_highlight=0;_page=SIZE_MAX;render_rows();highlight(_highlight);}
-void SDAudioPlayer::render_rows(){const size_t page=_highlight/12;if(_page==page)return;_page=page;lv_obj_clean(_station_list);for(size_t i=page*12;i<std::min(count(),page*12+12);++i){auto *row=lv_button_create(_station_list);lv_obj_set_size(row,lv_pct(100),38);lv_obj_set_style_radius(row,5,0);lv_obj_set_style_bg_color(row,lv_color_hex(0x183A58),0);lv_obj_set_style_pad_all(row,5,0);lv_obj_add_event_cb(row,station_row_event,LV_EVENT_CLICKED,this);lv_obj_clear_flag(row,LV_OBJ_FLAG_SCROLLABLE);lv_obj_add_flag(row,LV_OBJ_FLAG_GESTURE_BUBBLE);auto *num=lv_label_create(row);lv_obj_set_style_text_font(num,&lv_font_montserrat_16,0);lv_obj_set_style_text_color(num,lv_color_hex(0x00FFFF),0);lv_label_set_text_fmt(num,"%03u",(unsigned)(i+1));lv_obj_align(num,LV_ALIGN_LEFT_MID,0,0);auto *lab=lv_label_create(row);lv_obj_set_width(lab,lv_pct(100));lv_obj_set_style_pad_left(lab,0,0);lv_obj_set_style_text_font(lab,&lv_font_montserrat_16,0);lv_obj_set_style_text_color(lab,lv_color_hex(0xFFFFFF),0);lv_label_set_long_mode(lab,LV_LABEL_LONG_SCROLL_CIRCULAR);const auto &path=_view==View::Folders?_folders[i].path:_folders[_browse_folder].files[i];lv_obj_update_layout(row);lv_obj_set_width(lab,std::max<int32_t>(1,lv_obj_get_content_width(row)-58));set_text(lab,_view==View::Folders?folder_display(path):sd_catalog::name(path));lv_obj_align(lab,LV_ALIGN_LEFT_MID,58,0);}}
-void SDAudioPlayer::highlight(size_t i){if(!count()){set_text(_input_label,"-");return;} _highlight=std::min(i,count()-1);render_rows();for(size_t n=0;n<12&&_page*12+n<count();++n){auto *row=lv_obj_get_child(_station_list,static_cast<int32_t>(n));if(row)lv_obj_set_style_bg_color(row,lv_color_hex(_page*12+n==_highlight?0x087FAF:0x183A58),0);}set_text(_input_label,std::to_string(_highlight+1));}
-void SDAudioPlayer::start_file(size_t f,size_t n){if(f>=_folders.size()||n>=_folders[f].files.size())return;_folder=f;_file=n;_have_track=true;_pending=true;_auto_next=true;_paused=false;sd_engine::stop();if(openfm_engine::is_running())openfm_engine::stop();set_text(_status_label,"Otwieranie pliku...");set_text(_play_label,LV_SYMBOL_PAUSE);set_text(_artist,"-");set_text(_track,"-");set_text(_album,"-");set_text(_year,"ROK: -- | FORMAT: "+sd_catalog::extension(_folders[f].files[n]));set_text(_file_label,sd_catalog::name(_folders[f].files[n]));set_text(_folder_label,folder_display(_folders[f].path));char s[96];snprintf(s,sizeof(s),"PLIK %u/%u  |  FOLDER %u/%u",(unsigned)n+1,(unsigned)_folders[f].files.size(),(unsigned)f+1,(unsigned)_folders.size());set_text(_id_label,s);set_text(_audio_info,"-- kb/s | -- Hz | -- bit");set_text(_time_label,"00:00 / --:--");lv_bar_set_value(_progress,0,LV_ANIM_OFF);show_view(View::Info);}
+void SDAudioPlayer::show_view(View view){_view=view;_number_len=0;_number[0]=0;lv_obj_set_style_text_color(_input_label,lv_color_hex(0x00FFFF),0);refresh_caption();if(view==View::Info){lv_obj_add_flag(_list_view,LV_OBJ_FLAG_HIDDEN);lv_obj_clear_flag(_info_view,LV_OBJ_FLAG_HIDDEN);set_text(_view_button_label,"LISTA FOLDEROW");set_text(_input_label,_folders.empty()?"-":std::to_string(_file+1));return;}
+ lv_obj_add_flag(_info_view,LV_OBJ_FLAG_HIDDEN);lv_obj_clear_flag(_list_view,LV_OBJ_FLAG_HIDDEN);set_text(_view_button_label,"ODTWARZANIE / INFO");set_text(_list_title,(view==View::Folders?std::string("SD | LISTA FOLDEROW "):std::string("SD | LISTA PLIKOW "))+std::to_string(count()));_highlight=view==View::Folders?_folder:(_browse_folder==_folder?_file:0);if(_highlight>=count())_highlight=0;render_rows();highlight(_highlight);}
+void SDAudioPlayer::render_rows()
+{
+    lv_obj_clean(_station_list);
+    lv_obj_scroll_to_y(_station_list, 0, LV_ANIM_OFF);
+    lv_obj_update_layout(_station_list);
+    // Row padding is 5 px on each side; preserve the original 58 px number column.
+    const int32_t name_width = std::max<int32_t>(1, lv_obj_get_content_width(_station_list) - 70);
+    const size_t total = count();
+    for (size_t i = 0; i < total; ++i) {
+        auto *row = lv_button_create(_station_list);
+        lv_obj_set_size(row, lv_pct(100), 38);
+        lv_obj_set_style_radius(row, 5, 0);
+        lv_obj_set_style_bg_color(row, lv_color_hex(0x183A58), 0);
+        lv_obj_set_style_pad_all(row, 5, 0);
+        lv_obj_add_event_cb(row, station_row_event, LV_EVENT_CLICKED, this);
+        lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+        auto *num = lv_label_create(row);
+        lv_obj_set_style_text_font(num, &lv_font_montserrat_16, 0);
+        lv_obj_set_style_text_color(num, lv_color_hex(0x00FFFF), 0);
+        lv_label_set_text_fmt(num, "%03u", static_cast<unsigned>(i + 1));
+        lv_obj_align(num, LV_ALIGN_LEFT_MID, 0, 0);
+        auto *lab = lv_label_create(row);
+        lv_obj_set_width(lab, name_width);
+        lv_obj_set_style_text_font(lab, &lv_font_montserrat_16, 0);
+        lv_obj_set_style_text_color(lab, lv_color_hex(0xFFFFFF), 0);
+        lv_label_set_long_mode(lab, LV_LABEL_LONG_SCROLL_CIRCULAR);
+        const auto &path = _view == View::Folders ? _folders[i].path : _folders[_browse_folder].files[i];
+        set_text(lab, _view == View::Folders ? folder_display(path) : sd_catalog::name(path));
+        lv_obj_align(lab, LV_ALIGN_LEFT_MID, 58, 0);
+    }
+    lv_obj_update_layout(_station_list);
+}
+void SDAudioPlayer::highlight(size_t i)
+{
+    if (!count()) {
+        set_text(_input_label, "-");
+        return;
+    }
+    auto *old = lv_obj_get_child(_station_list, static_cast<int32_t>(_highlight));
+    if (old) {
+        lv_obj_set_style_bg_color(old, lv_color_hex(0x183A58), 0);
+    }
+    _highlight = std::min(i, count() - 1);
+    auto *row = lv_obj_get_child(_station_list, static_cast<int32_t>(_highlight));
+    if (row) {
+        lv_obj_set_style_bg_color(row, lv_color_hex(0x087FAF), 0);
+        if (_view != View::Info) {
+            lv_obj_scroll_to_view(row, LV_ANIM_OFF);
+        }
+    }
+    set_text(_input_label, std::to_string(_highlight + 1));
+}
+void SDAudioPlayer::start_file(size_t f,size_t n){if(f>=_folders.size()||n>=_folders[f].files.size())return;_folder=f;_file=n;_have_track=true;_pending=true;_auto_next=true;_paused=false;sd_engine::stop();if(openfm_engine::is_running())openfm_engine::stop();set_text(_status_label,"Otwieranie pliku...");set_text(_play_label,LV_SYMBOL_PAUSE);set_text(_artist,"-");set_text(_track,"-");set_text(_album,"-");set_text(_year,"ROK: -- | FORMAT: "+sd_catalog::extension(_folders[f].files[n]));set_text(_file_label,sd_catalog::name(_folders[f].files[n]));set_text(_folder_label,folder_display(_folders[f].path));char s[32];snprintf(s,sizeof(s),"%u",(unsigned)n+1);set_text(_file_pos_label,s);snprintf(s,sizeof(s),"/ %u",(unsigned)_folders[f].files.size());set_text(_file_total_label,s);snprintf(s,sizeof(s),"%u",(unsigned)f+1);set_text(_folder_pos_label,s);snprintf(s,sizeof(s),"/ %u",(unsigned)_folders.size());set_text(_folder_total_label,s);set_text(_audio_info,"-- kb/s | -- Hz | -- bit");set_text(_time_label,"00:00");set_text(_total_time_label,"--:--");lv_bar_set_value(_progress,0,LV_ANIM_OFF);show_view(View::Info);}
 void SDAudioPlayer::next(int step){if(_folders.empty())return;size_t f=_folder,n=_file;if(step>0){if(++n>=_folders[f].files.size()){if(f+1>=_folders.size()){_auto_next=false;return;}++f;n=0;}}else if(n>0)--n;else if(f>0){--f;n=_folders[f].files.size()-1;}start_file(f,n);}
 void SDAudioPlayer::commit(){if(!count())return;if(_number_len){unsigned n=atoi(_number);if(!n||n>count())return;_highlight=n-1;}if(_view==View::Folders){_browse_folder=_highlight;show_view(View::Files);}else if(_view==View::Files){start_file(_browse_folder,_highlight);}else start_file(_folder,_file);}
 void SDAudioPlayer::append_digit(char d){if(_view==View::Info){_browse_folder=_folder;show_view(View::Files);}if(_number_len>=4)_number_len=0;_number[_number_len++]=d;_number[_number_len]=0;unsigned n=atoi(_number);if(n&&n<=count())highlight(n-1);set_text(_input_label,_number);lv_obj_set_style_text_color(_input_label,lv_color_hex(n&&n<=count()?0x00FFFF:0xFF5050),0);}
 void SDAudioPlayer::view_event(lv_event_t *e){auto*s=static_cast<SDAudioPlayer*>(lv_event_get_user_data(e));if(!s||s->_exit_requested)return;if(s->_view==View::Info)s->show_view(View::Folders);else s->show_view(View::Info);}
-void SDAudioPlayer::station_row_event(lv_event_t*e){auto*s=static_cast<SDAudioPlayer*>(lv_event_get_user_data(e));if(!s||s->_exit_requested)return;auto *r=static_cast<lv_obj_t*>(lv_event_get_current_target(e));s->_number_len=0;s->_number[0]=0;lv_obj_set_style_text_color(s->_input_label,lv_color_hex(0x00FFFF),0);s->highlight(s->_page*12+lv_obj_get_index(r));}
-void SDAudioPlayer::list_gesture(lv_event_t *e){
-    auto *s=static_cast<SDAudioPlayer*>(lv_event_get_user_data(e));
-    auto *indev=lv_indev_active();
-    if(!s||!indev||s->_exit_requested||!s->count())return;
-    auto dir=lv_indev_get_gesture_dir(indev);
-    if(dir!=LV_DIR_TOP&&dir!=LV_DIR_BOTTOM)return;
-    size_t i=s->_highlight;
-    if(dir==LV_DIR_TOP)i=std::min(s->count()-1,i+12);
-    else i=i>=12?i-12:0;
-    s->_number_len=0;s->_number[0]=0;
-    // Do not delete the touched row inside the input event itself.
-    s->_gesture_target=i;s->_gesture_pending=true;
-    lv_indev_wait_release(indev);
-}
+void SDAudioPlayer::station_row_event(lv_event_t*e){auto*s=static_cast<SDAudioPlayer*>(lv_event_get_user_data(e));if(!s||s->_exit_requested)return;auto *r=static_cast<lv_obj_t*>(lv_event_get_current_target(e));s->_number_len=0;s->_number[0]=0;lv_obj_set_style_text_color(s->_input_label,lv_color_hex(0x00FFFF),0);s->highlight(lv_obj_get_index(r));}
 void SDAudioPlayer::keypad_event(lv_event_t*e){auto*s=static_cast<SDAudioPlayer*>(lv_event_get_user_data(e));if(!s||s->_exit_requested)return;auto *m=static_cast<lv_obj_t*>(lv_event_get_target(e));auto*t=lv_buttonmatrix_get_button_text(m,lv_buttonmatrix_get_selected_button(m));if(!t)return;if(!strcmp(t,"OK")){s->commit();return;}if(t[0]>='0'&&t[0]<='9'&&!t[1]){s->append_digit(t[0]);return;}s->_number_len=0;s->_number[0]=0;lv_obj_set_style_text_color(s->_input_label,lv_color_hex(0x00FFFF),0);if(!strcmp(t,"C")){s->show_view(View::Info);return;}if(!strcmp(t,LV_SYMBOL_LEFT)){s->next(-1);return;}if(!strcmp(t,LV_SYMBOL_RIGHT)){s->next(1);return;}bool up=!strcmp(t,LV_SYMBOL_UP),down=!strcmp(t,LV_SYMBOL_DOWN);if(!up&&!down)return;if(s->_view==View::Info){s->_browse_folder=s->_folder;s->show_view(View::Files);}auto n=s->count();if(n)s->highlight((s->_highlight+(up?n-1:1))%n);}
-void SDAudioPlayer::volume_event(lv_event_t *e){auto*s=static_cast<SDAudioPlayer*>(lv_event_get_user_data(e));if(!s||s->_exit_requested)return;int v=lv_slider_get_value(s->_volume_slider);board_codec_volume_set(v,nullptr);lv_label_set_text_fmt(s->_volume_label,"%d%%",v);}
+void SDAudioPlayer::volume_event(lv_event_t *e){auto*s=static_cast<SDAudioPlayer*>(lv_event_get_user_data(e));if(!s||s->_exit_requested)return;int v=lv_slider_get_value(s->_volume_slider);board_codec_volume_set(v,nullptr);lv_label_set_text_fmt(s->_volume_label,"GLOSNOSC %d%%",v);}
 void SDAudioPlayer::mute_event(lv_event_t*e){auto*s=static_cast<SDAudioPlayer*>(lv_event_get_user_data(e));if(!s||s->_exit_requested)return;s->_muted=!s->_muted;sd_engine::mute(s->_muted);set_text(s->_mute_label,s->_muted?LV_SYMBOL_MUTE:LV_SYMBOL_VOLUME_MAX);lv_obj_set_style_text_color(s->_mute_label,lv_color_hex(s->_muted?0xFFA600:0x00FFFF),0);}
 void SDAudioPlayer::playback_event(lv_event_t*e){auto*s=static_cast<SDAudioPlayer*>(lv_event_get_user_data(e));if(!s||s->_exit_requested||s->_folders.empty())return;if(s->_pending||sd_engine::running()){s->_paused=!s->_paused;sd_engine::pause(s->_paused);set_text(s->_play_label,s->_paused?LV_SYMBOL_PLAY:LV_SYMBOL_PAUSE);}else s->start_file(s->_folder,s->_file);}
 void SDAudioPlayer::exit_event(lv_event_t*e){auto*s=static_cast<SDAudioPlayer*>(lv_event_get_user_data(e));if(s)s->request_exit();}
 void SDAudioPlayer::request_exit(){_exit_requested=true;_pending=false;_auto_next=false;sd_engine::stop();set_text(_status_label,"Zamykanie playera...");}
 static std::string time_string(uint64_t ms){char t[32];uint64_t sec=ms/1000;if(sec>=3600)snprintf(t,sizeof(t),"%llu:%02llu:%02llu",(unsigned long long)(sec/3600),(unsigned long long)(sec/60%60),(unsigned long long)(sec%60));else snprintf(t,sizeof(t),"%02llu:%02llu",(unsigned long long)(sec/60),(unsigned long long)(sec%60));return t;}
-void SDAudioPlayer::status_timer_cb(lv_timer_t*t){auto*s=static_cast<SDAudioPlayer*>(lv_timer_get_user_data(t));if(!s)return;s->update_clock();if(s->_gesture_pending&&!s->_exit_requested){s->_gesture_pending=false;if(s->_view!=View::Info)s->highlight(s->_gesture_target);}if(s->_exit_requested){if(!sd_engine::running())s->notifyCoreClosed();return;}int vol=std::max(0,std::min(100,board_codec_volume_get()));if(lv_slider_get_value(s->_volume_slider)!=vol){lv_slider_set_value(s->_volume_slider,vol,LV_ANIM_OFF);lv_label_set_text_fmt(s->_volume_label,"%d%%",vol);}if(s->_pending){if(!sd_engine::running()&&!openfm_engine::is_running()&&!s->_paused){s->_pending=false;if(!sd_engine::start(s->_folders[s->_folder].files[s->_file])){s->_auto_next=false;set_text(s->_status_label,"Nie mozna uruchomic odtwarzacza");}}return;}auto info=sd_engine::info();if(s->_folders.empty()||!s->_have_track)return;
+void SDAudioPlayer::status_timer_cb(lv_timer_t*t){auto*s=static_cast<SDAudioPlayer*>(lv_timer_get_user_data(t));if(!s)return;s->update_clock();if(s->_exit_requested){if(!sd_engine::running())s->notifyCoreClosed();return;}int vol=std::max(0,std::min(100,board_codec_volume_get()));if(lv_slider_get_value(s->_volume_slider)!=vol){lv_slider_set_value(s->_volume_slider,vol,LV_ANIM_OFF);lv_label_set_text_fmt(s->_volume_label,"GLOSNOSC %d%%",vol);}if(s->_pending){if(!sd_engine::running()&&!openfm_engine::is_running()&&!s->_paused){s->_pending=false;if(!sd_engine::start(s->_folders[s->_folder].files[s->_file])){s->_auto_next=false;set_text(s->_status_label,"Nie mozna uruchomic odtwarzacza");}}return;}auto info=sd_engine::info();if(s->_folders.empty()||!s->_have_track)return;
  if(info.state==sd_engine::State::Ended&&!sd_engine::running()&&s->_auto_next){s->_auto_next=false;s->next(1);if(s->_pending)return;}
  if(info.state==sd_engine::State::Idle||info.state==sd_engine::State::Stopped){set_text(s->_play_label,LV_SYMBOL_PLAY);return;}
- set_text(s->_artist,info.tags.artist.empty()?"-":info.tags.artist);set_text(s->_track,info.tags.title.empty()?sd_catalog::name(s->_folders[s->_folder].files[s->_file]):info.tags.title);set_text(s->_album,info.tags.album.empty()?"-":info.tags.album);set_text(s->_year,"ROK: "+(info.tags.year.empty()?"--":info.tags.year)+" | FORMAT: "+sd_catalog::extension(s->_folders[s->_folder].files[s->_file]));char b[128];if(info.rate){char br[24];if(info.bitrate)snprintf(br,sizeof(br),"%u",(unsigned)((info.bitrate+500)/1000));else snprintf(br,sizeof(br),"--");snprintf(b,sizeof(b),"%s kb/s | %u Hz | %u bit | %s",br,(unsigned)info.rate,(unsigned)info.bits,info.channels==2?"Stereo":"Mono");set_text(s->_audio_info,b);}uint64_t duration=info.tags.duration_ms;if(info.state==sd_engine::State::Ended)duration=info.elapsed_ms;set_text(s->_time_label,time_string(info.elapsed_ms)+" / "+(duration?time_string(duration):"--:--"));lv_bar_set_value(s->_progress,duration?std::min<uint64_t>(1000,info.elapsed_ms*1000/duration):0,LV_ANIM_OFF);
+ set_text(s->_artist,info.tags.artist.empty()?"-":info.tags.artist);set_text(s->_track,info.tags.title.empty()?sd_catalog::name(s->_folders[s->_folder].files[s->_file]):info.tags.title);set_text(s->_album,info.tags.album.empty()?"-":info.tags.album);set_text(s->_year,"ROK: "+(info.tags.year.empty()?"--":info.tags.year)+" | FORMAT: "+sd_catalog::extension(s->_folders[s->_folder].files[s->_file]));char b[128];if(info.rate){char br[24];if(info.bitrate)snprintf(br,sizeof(br),"%u",(unsigned)((info.bitrate+500)/1000));else snprintf(br,sizeof(br),"--");snprintf(b,sizeof(b),"%s kb/s | %u Hz | %u bit | %s",br,(unsigned)info.rate,(unsigned)info.bits,info.channels==2?"Stereo":"Mono");set_text(s->_audio_info,b);}uint64_t duration=info.tags.duration_ms;if(info.state==sd_engine::State::Ended)duration=info.elapsed_ms;set_text(s->_time_label,time_string(info.elapsed_ms));set_text(s->_total_time_label,duration?time_string(duration):"--:--");lv_bar_set_value(s->_progress,duration?std::min<uint64_t>(1000,info.elapsed_ms*1000/duration):0,LV_ANIM_OFF);
  const char*status=info.state==sd_engine::State::Paused?"Pauza":info.state==sd_engine::State::Playing?"Odtwarzanie z karty SD":info.state==sd_engine::State::Opening?"Otwieranie pliku...":info.state==sd_engine::State::Ended?"Koniec odtwarzania":"Blad";set_text(s->_status_label,info.state==sd_engine::State::Error?info.error:status);set_text(s->_play_label,sd_engine::running()&&!s->_paused?LV_SYMBOL_PAUSE:LV_SYMBOL_PLAY);
 }
 void SDAudioPlayer::update_clock()
@@ -381,6 +477,6 @@ void SDAudioPlayer::update_clock()
     lv_obj_invalidate(_clock_canvas);
 }
 bool SDAudioPlayer::back(){request_exit();return true;}
-bool SDAudioPlayer::close(){sd_engine::stop();_gesture_pending=false;_pending=false;_auto_next=false;if(_status_timer){lv_timer_delete(_status_timer);_status_timer=nullptr;}_clock_canvas=nullptr;return true;}
+bool SDAudioPlayer::close(){sd_engine::stop();_pending=false;_auto_next=false;if(_status_timer){lv_timer_delete(_status_timer);_status_timer=nullptr;}_clock_canvas=nullptr;return true;}
 ESP_UTILS_REGISTER_PLUGIN_WITH_CONSTRUCTOR(systems::base::App, SDAudioPlayer, "SDAudioPlayer", [](){return std::shared_ptr<SDAudioPlayer>(SDAudioPlayer::requestInstance(), [](SDAudioPlayer*){});})
 } // namespace esp_brookesia::apps
