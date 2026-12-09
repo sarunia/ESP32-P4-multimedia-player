@@ -1,0 +1,251 @@
+# Devices Configuration for ESP-Mosaico v1.0
+#
+# Pin values here are the v1.0 layout. v1.2 changes are declared in
+# board_revision_diff_v1_2.yaml. Codec 3V3 is gated by GPIO56 on v1.0 only.
+#
+# Source: ESP-Mosaico user guide (esp-dev-kits) and esp-mosaico-bsp.
+# Reference: https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s31/esp-mosaico/user_guide.html
+# Reference: https://dl.espressif.com/AE/SCH_SCH_ESP-Mosaico_CoreBoard_V1_0_2026-08-18.pdf
+#
+# Audio: one physical ES8311 (mono codec) behind an NS4150B PA, split into
+# audio_dac / audio_adc per the dev_audio_codec model (same I2C address,
+# same I2S port).
+#
+devices:
+  # Type-C USB HS CDC console. init_skip: the component wraps app_main and
+  # calls bsp_usb_console_init() before the application starts.
+  - name: usb_hs_console
+    type: custom
+    version: default
+    init_skip: true
+    dependencies:
+      usb_hs_console:
+        path: "${BOARD_PATH}/usb_hs_console"
+
+  # BQ27220 fuel gauge on the CoreBoard, 7-bit address 0x55 on both revisions.
+  # Returns bq27220_handle_t. Initialize explicitly with
+  # esp_board_manager_init_device_by_name("battery_monitor"); the driver may
+  # update the cell profile. No automatic shutdown or charging policy is added.
+  - name: battery_monitor
+    chip: bq27220
+    type: custom
+    version: default
+    init_skip: true
+    dependencies:
+      espressif/bq27220: "^0.1.3"
+    config:
+      design_capacity: 65     # mAh, stock cell on v1.0 and v1.2
+    peripherals:
+      - name: i2c_master      # revision selection supplies the actual bus pins
+
+  # ---------- Codec power gate ----------
+  - name: audio_power
+    type: power_ctrl
+    sub_type: gpio
+    peripherals:
+      - gpio_name: gpio_power_audio
+        active_level: 1   # user guide "Power-control GPIOs" table: CODEC_3V3 on
+                          # GPIO56 is active-high. (The same table marks GPIO60
+                          # VCC_3V3 active-LOW, so the two rails differ.)
+
+  # ---------- Audio: ES8311 DAC (speaker via NS4150B PA) ----------
+  - name: audio_dac
+    chip: es8311
+    type: audio_codec
+    power_ctrl_device: audio_power
+    config:
+      adc_enabled: false
+      dac_enabled: true
+      sys_cfg:
+        no_mclk: false
+      dac_cfg:
+        ref_enable: true
+    peripherals:
+      - pa_name: gpio_pa_control
+        gain: 7.6               # dB. RESOLVED 2026-08-26 — WAS 6, the bmgr house
+                                # default (10 of 11 upstream boards with a PA carry
+                                # `gain: 6` across completely different amp parts).
+                                #
+                                # The NS4150B has NO gain pin — its 8 are CTRL/
+                                # Bypass/INP/INN/VoN/VCC/GND/VoP — so gain is set by
+                                # the series input resistor. Datasheet "NS4150B
+                                # Jun.2018 V1.0" §10.9 增益设置和输入电阻 prints the
+                                # formula as a fraction with numerator 240K:
+                                #   "NS4150B 内部集成反馈电阻为 300k，增益 AVD
+                                #    [240K/Rin] （NS4150B）， Rin 为外接输入电阻。"
+                                # The 300k in that prose is stale copy-paste from the
+                                # NS4150 manual (which really does read "NS4150 内部
+                                # 集成反馈电阻为 300k，增益 Av=300k/Rin"); the
+                                # "（NS4150B）" tag on the typeset fraction marks the
+                                # differing numerator. THIS BOARD'S OWN schematic
+                                # settles it independently — page 4 prints
+                                # "放大倍数 = 240k / RIN" in the PA block.
+                                #
+                                # RIN here is 100k, differential (schematic p4, PA
+                                # block around U15 "NS4150B"): "OUTP  C54  100nF R28
+                                # 100kΩ" into pin "3 INP", "OUTN  C55  100nF R29
+                                # 100kΩ" into pin "4 INN".
+                                #   Av = 240k/100k = 2.4 V/V = 20*log10(2.4) = 7.60 dB
+                                #
+                                # Direction of harm (esp_codec_dev 1.6.2):
+                                # esp_codec_dev_vol.c:60 adds pa_gain and
+                                # device/es8311/es8311.c:359 does
+                                # `db_value -= codec->hw_gain` — a volume-CALIBRATION
+                                # offset, so too LOW under-attenuates. At 6 this board
+                                # played ~1.6 dB hotter than the level requested.
+        active_level: 1
+      - i2s_name: i2s_audio_out
+      - i2c_name: i2c_master
+        address: 0x32           # ES8311 7-bit 0x19 << 1
+        frequency: 400000
+
+  # ---------- Audio: ES8311 ADC (on-board microphone) ----------
+  - name: audio_adc
+    chip: es8311
+    type: audio_codec
+    power_ctrl_device: audio_power
+    config:
+      adc_enabled: true
+      dac_enabled: false
+      sys_cfg:
+        no_mclk: false
+      adc_cfg:
+        label: [FC, RE]
+    peripherals:
+      - i2s_name: i2s_audio_in
+      - i2c_name: i2c_master
+        address: 0x32
+        frequency: 400000
+
+  # CO5300 3V3 rail. Active-low on GPIO60; the panel has no backlight GPIO.
+  - name: lcd_power_ctrl
+    type: power_ctrl
+    sub_type: custom
+
+  # ---------- 480x480 CO5300 AMOLED panel (QSPI) ----------
+  - name: display_lcd
+    chip: co5300
+    type: display_lcd
+    sub_type: spi
+    power_ctrl_device: lcd_power_ctrl
+    version: default
+    dependencies:
+      espressif/esp_lcd_co5300: "*"
+    config:
+      x_max: 480
+      y_max: 480
+      need_reset: true
+      io_spi_config:
+        cs_gpio_num: 50
+        dc_gpio_num: -1         # QSPI panel: no D/C line, commands in-band
+        spi_mode: 0
+        lcd_cmd_bits: 32
+        lcd_param_bits: 8
+        flags:
+          quad_mode: true
+      lcd_panel_config:
+        reset_gpio_num: 42      # v1.0. v1.2 hook swaps this with SPI SCLK (44)
+        bits_per_pixel: 16
+        vendor_config: NULL
+    peripherals:
+      - spi_name: spi_display
+
+  # ---------- CST9220 touch controller (shared I2C0, INT GPIO6) ----------
+  - name: lcd_touch
+    chip: cst9220
+    type: lcd_touch
+    sub_type: i2c
+    version: default
+    dependencies:
+      espressif/esp_lcd_touch_cst9220: "^0.1.2"
+    config:
+      touch_config:
+        x_max: 480
+        y_max: 480
+        int_gpio_num: 6
+    peripherals:
+      - i2c_name: i2c_master
+        i2c_addr: [0xB4]     # CST9220 8-bit I2C address, from 7-bit 0x5A
+
+  # ---------- Orange status LED (GPIO3, active-low) ----------
+  - name: status_led
+    type: gpio_ctrl
+    version: default
+    config:
+      active_level: 0
+      default_level: 0
+    peripherals:
+      - gpio_name: gpio_status_led
+
+  # ---------- Vibration motor (GPIO8) ----------
+  - name: vibration_motor
+    type: gpio_ctrl
+    version: default
+    config:
+      active_level: 1
+      default_level: 0
+      init_level: 0       # Keep the motor off during device initialization
+    peripherals:
+      - gpio_name: gpio_vibration_motor
+
+  # ---------- AI button (GPIO7, active-low) ----------
+  - name: ai_button
+    type: button
+    sub_type: gpio
+    version: default
+    config:
+      active_level: 0
+      enable_power_save: false
+      disable_pull: false
+      long_press_time: 2000
+      short_press_time: 100
+    peripherals:
+      - gpio_name: gpio_ai_button
+
+  # Boot button. Schematic net: BOOT GPIO_61.
+  - name: boot_button
+    type: button
+    sub_type: gpio
+    version: default
+    config:
+      active_level: 0
+      enable_power_save: false
+      disable_pull: false
+      long_press_time: 2000
+      short_press_time: 100
+    peripherals:
+      - gpio_name: gpio_boot_button
+
+  # Left-slot DVP camera. The module has no EEPROM address-select pin;
+  # GPIO14 is data bit 4. The official driver accepts the left slot only.
+  # SCCB uses the v1.0 main I2C bus; v1.2 binds it to i2c_subboard.
+  # GPIO33 shares a pad with USB Serial/JTAG, and GPIO34 controls the module
+  # flash LED; board_runtime.c handles both during camera init/deinit.
+  - name: camera
+    type: camera
+    sub_type: dvp
+    version: default
+    init_skip: true
+    power_ctrl_device: lcd_power_ctrl
+    config:
+      dvp_config:
+        reset_io: 53
+        pwdn_io: 48
+        vsync_io: 55
+        data_width: CAM_CTLR_DATA_WIDTH_8
+        de_io: 19
+        pclk_io: 17
+        xclk_io: -1
+        xclk_freq: 0
+        data_io:
+          data_io_0: 16
+          data_io_1: 15
+          data_io_2: 33
+          data_io_3: 4
+          data_io_4: 14
+          data_io_5: 12
+          data_io_6: 18
+          data_io_7: 13
+    peripherals:
+      - i2c_name: i2c_master
+        frequency: 100000

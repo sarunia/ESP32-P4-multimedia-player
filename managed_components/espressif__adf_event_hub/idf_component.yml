@@ -1,0 +1,16 @@
+description: ADF domain-scoped publish-subscribe event hub with queue and callback
+  delivery modes
+documentation: https://github.com/espressif/esp-adf/blob/master/components/adf_event_hub/README.md
+issues: https://github.com/espressif/esp-adf/issues
+repository: git://github.com/espressif/esp-adf.git
+repository_info:
+  commit_sha: 88cf4c2224b73e9d1db399247a531f1e568788c4
+  path: components/adf_event_hub
+tags:
+- event_hub
+- publish
+- subscribe
+- adf
+- gmf
+url: https://github.com/espressif/esp-adf/tree/master/components/adf_event_hub
+version: 0.5.0~1

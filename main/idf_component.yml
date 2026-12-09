@@ -1,4 +1,4 @@
-dependencies:
+﻿dependencies:
   idf:
     version: '>=5.5,<6.0'
 
@@ -12,4 +12,4 @@ dependencies:
   waveshare/waveshare_boards: ^0.2.0
   # OpenFM MPEG-TS / AAC decoder used by the ESP32-P4 radio application.
   espressif/esp_audio_codec:
-    version: 2.4.1
+    version: 2.6.2

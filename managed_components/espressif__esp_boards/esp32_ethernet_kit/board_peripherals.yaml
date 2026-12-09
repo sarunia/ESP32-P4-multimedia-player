@@ -1,0 +1,62 @@
+# Peripherals Configuration for ESP32-Ethernet-Kit v1.2
+#
+# Source: ESP32-Ethernet-Kit v1.2 user guide
+# Reference: https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-ethernet-kit/user_guide.html
+#
+# The kit is two stacked boards: Ethernet board (A) carrying the ESP32-WROVER-E
+# module, the FT2232H bridge and the IP101GRI PHY, plus the optional PoE board
+# (B). Board A has no user-controllable LEDs, no on-board sensors and no
+# expansion devices — the only application-visible on-board input is the BOOT
+# button. Ethernet is declared in board_devices.yaml; RMII data pins remain
+# documented as comments below, not as peripherals.
+#
+peripherals:
+  # BOOT button (GPIO0, active-low, strapping pin).
+  # GPIO0 is also the RMII 50 MHz REF_CLK pin (see the ethernet device's
+  # clock_config.clock_gpio). Skip automatic initialization of both this GPIO
+  # and boot_button. Only initialize the button when Ethernet is not using GPIO0.
+  - name: gpio_boot_button
+    type: gpio
+    version: default
+    role: io
+    init_skip: true
+    config:
+      pin: 0
+      mode: GPIO_MODE_INPUT
+      pull_up: true
+      pull_down: false
+
+  # ----------------------------------------------------------------------
+  # Ethernet (IP101GRI RMII PHY + RJ45) is owned by the `ethernet` device in
+  # board_devices.yaml. RMII data pins are fixed-function ESP32 pads and are
+  # not declared as peripherals here.
+  #
+  # Pin record for reference (ESP32-Ethernet-Kit v1.2, board A):
+  #   PHY:      IC IP101GRI, 10/100 Mbps, RMII, PHY address 1
+  #   TX_EN     GPIO21   (fixed-function EMAC pad)
+  #   TXD[0]    GPIO19   (fixed-function EMAC pad)
+  #   TXD[1]    GPIO22   (fixed-function EMAC pad)
+  #   RXD[0]    GPIO25   (fixed-function EMAC pad)
+  #   RXD[1]    GPIO26   (fixed-function EMAC pad)
+  #   CRS_DV    GPIO27   (fixed-function EMAC pad)
+  #   REF_CLK   GPIO0    50 MHz clock input from the PHY to the ESP32
+  #                      (default assembly; clock output from the ESP32
+  #                      requires changing the board's clock-routing components)
+  #   MDC       GPIO23   (routable via the GPIO matrix, but board-fixed here)
+  #   MDIO      GPIO18   (routable via the GPIO matrix, but board-fixed here)
+  #   PHY Reset_N GPIO5  active-low, also an ESP32 strapping pin — the PHY is
+  #                      held in reset during boot so it cannot drive REF_CLK
+  #                      into GPIO0 while the bootloader samples the strap
+  #   Link/Activity LEDs are driven by the PHY itself, not by the ESP32
+  #
+  # Also not modeled:
+  # - FT2232H dual-channel bridge (USB-to-UART on channel B, USB-to-JTAG on
+  #   channel A); handled by ROM/console and OpenOCD, not an application device
+  # - 4-bit function DIP switch, which routes the JTAG signals between the
+  #   FT2232H and the module: SW1->GPIO13 (TCK), SW2->GPIO12 (TDI),
+  #   SW3->GPIO15 (TDO), SW4->GPIO14 (TMS). GPIO12 and GPIO15 are strapping
+  #   pins; leave the switch OFF when those pins are used by an application
+  # - EN (reset) button, 5V power-on LED, Tx/Rx bridge LEDs — hardware only
+  # - PoE board (B): IEEE 802.3at powered-device front end, 5 V / 1.4 A out;
+  #   no signal path to the ESP32
+  # ----------------------------------------------------------------------

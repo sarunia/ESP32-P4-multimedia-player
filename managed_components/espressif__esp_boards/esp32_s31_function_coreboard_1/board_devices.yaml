@@ -1,0 +1,115 @@
+# Devices Configuration for ESP32-S31-Function-Coreboard-1
+#
+# Source: schematic 02_ESP32-S31 (page 2/3) and 03_Ethernet (page 3/3)
+# Reference: https://dl.espressif.com/schematics/esp32-s31-function-coreboard-1-schematics.pdf
+#
+# Audio path on this board uses ONE physical ES8311 chip (mono codec). To
+# fit the dev_audio_codec model (one logical device per direction), it is
+# split into audio_dac (DAC-only) and audio_adc (ADC-only) sharing the
+# same I2C address (0x18 7-bit / 0x30 8-bit) and the same I2S port.
+#
+devices:
+  # ---------- BOOT button (GPIO61, active-low) ----------
+  - name: boot_button
+    type: button
+    sub_type: gpio
+    version: default
+    config:
+      active_level: 0
+      enable_power_save: false
+      disable_pull: false
+      long_press_time: 2000
+      short_press_time: 100
+    peripherals:
+      - gpio_name: gpio_boot_button
+
+  # ---------- Audio: ES8311 DAC (loud-speaker out via NS4150B PA) ----------
+  - name: audio_dac
+    chip: es8311
+    type: audio_codec
+    config:
+      adc_enabled: false
+      dac_enabled: true
+      sys_cfg:
+        no_mclk: false
+      dac_cfg:
+        ref_enable: true
+    peripherals:
+      - pa_name: gpio_pa_control   # NS4150B CTRL
+        gain: 6                 # NS4150B gain in dB (per datasheet typical value)
+        active_level: 1
+      - i2s_name: i2s_audio_out
+      - i2c_name: i2c_master
+        address: 0x30           # ES8311 7-bit 0x18 << 1
+        frequency: 400000
+
+  # ---------- Audio: ES8311 ADC (single on-board electret microphone J6) ----------
+  - name: audio_adc
+    chip: es8311
+    type: audio_codec
+    config:
+      adc_enabled: true
+      dac_enabled: false
+      sys_cfg:
+        no_mclk: false
+      adc_cfg:
+        label: [FC, RE]
+    peripherals:
+      - i2s_name: i2s_audio_in
+      - i2c_name: i2c_master
+        address: 0x30
+        frequency: 400000
+
+  # ---------- On-board WS2812 RGB status LED ----------
+  # Schematic: GPIO60 -> Q1 (LBSS138 NMOS gate) -> drain pulled to 5 V via R23,
+  # drain drives WS2812 DIN. The NMOS inverts the level (and shifts 3.3 V -> 5 V),
+  # so set invert_out: true to compensate.
+  - name: led_strip
+    chip: ws2812
+    type: led_strip
+    sub_type: rmt
+    version: 1.0.0
+    config:
+      strip_gpio_num: 60
+      max_leds: 1
+      led_model: LED_MODEL_WS2812
+      color_component_format: LED_STRIP_COLOR_COMPONENT_FMT_GRB
+      invert_out: false       # NMOS inverts GPIO60 before reaching WS2812 DIN
+      rmt:
+        clk_src: RMT_CLK_SRC_DEFAULT
+        resolution_hz: 10000000
+        mem_block_symbols: 0
+        with_dma: false
+
+  # ---------- Ethernet (YT8531 + RGMII) ----------
+  - name: ethernet
+    type: ethernet
+    sub_type: emac_rgmii
+    chip: yt8531
+    config:
+      phy_config:
+        phy_addr: -1
+        reset_gpio_num: 7
+      smi_gpio:
+        mdc_num: 5
+        mdio_num: 6
+      clock_config:
+        clock_rx_gpio: 14
+        clock_tx_gpio: 13
+        clock_phy_ref_gpio: -1
+      dataif_gpio:
+        tx_ctl_num: 12
+        txd0_num: 8
+        txd1_num: 9
+        txd2_num: 10
+        txd3_num: 11
+        rx_ctl_num: 15
+        rxd0_num: 19
+        rxd1_num: 18
+        rxd2_num: 17
+        rxd3_num: 16
+      vendor_config:
+        rxc_dly_en: true
+        rx_delay_sel: 0
+        tx_delay_sel: 13
+        tx_delay_sel_fe: 13

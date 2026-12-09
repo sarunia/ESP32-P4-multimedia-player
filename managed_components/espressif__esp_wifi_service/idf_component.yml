@@ -1,0 +1,28 @@
+dependencies:
+  espressif/adf_event_hub:
+    require: public
+    version: ^0.5
+  espressif/cjson:
+    require: private
+    version: '*'
+  espressif/esp_config_manager:
+    require: public
+    version: ^0.5
+  espressif/esp_service:
+    require: public
+    version: ^0.5
+description: Wi-Fi service with profile management, provisioning agents, and automatic
+  AP selection
+issues: https://github.com/espressif/esp-adf/issues
+repository: git://github.com/espressif/esp-adf.git
+repository_info:
+  commit_sha: d725f3b28d71a1d4cb77534da30f5f8db2027e7e
+  path: components/esp_wifi_service
+tags:
+- wifi
+- wifi_manager
+- provisioning
+- wifi_selector
+- adf
+url: https://github.com/espressif/esp-adf/tree/master/components/esp_wifi_service
+version: 0.5.3

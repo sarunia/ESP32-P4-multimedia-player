@@ -1,0 +1,23 @@
+dependencies:
+  espressif/esp_board_manager:
+    require: public
+    version: '>=0.7.2'
+description: Waveshare board definitions for ESP Board Manager
+files:
+  exclude:
+  - .git/**/*
+  - .github/**/*
+  - ci/**/*
+  - scripts/**/*
+  - dist/**/*
+  - '**/__pycache__/**/*'
+license: Apache-2.0
+repository: https://github.com/waveshareteam/waveshare_boards.git
+repository_info:
+  commit_sha: d73b20536528a10d69bcd131b5a36df4c42dbd05
+tags:
+- esp_board_manager
+- board_manager
+- boards
+url: https://github.com/waveshareteam/waveshare_boards
+version: 0.2.0
