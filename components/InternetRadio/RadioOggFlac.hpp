@@ -2,9 +2,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <vector>
 
 // Streaming Ogg FLAC mapping 1.0 (RFC 9639). No page-sized allocations.
-// A single logical stream is supported; chained streams require decoder reset.
+// Chain callback is invoked before any bytes of the next native FLAC stream.
 class RadioOggFlac {
     uint8_t header[27]{}, prefix[9]{}, mapping[51]{}, frame_prefix[2]{};
     size_t frame_prefix_size=0;
@@ -16,6 +17,9 @@ class RadioOggFlac {
     uint16_t metadata_remaining=0;
     bool audio_started=false, join_gap_used=false;
     bool unknown_metadata=false, skip_packet=false;
+    bool capture_comment=false;
+    std::vector<uint8_t> comment;
+    static constexpr size_t COMMENT_LIMIT=16384;
     enum Phase { Header, Lacing, Payload } phase=Header;
     static uint32_t le(const uint8_t* p) {
         return uint32_t(p[0]) | uint32_t(p[1])<<8 | uint32_t(p[2])<<16 | uint32_t(p[3])<<24;
@@ -31,16 +35,25 @@ public:
     bool continued_packet() const { return packet_open; }
     size_t mapping_size() const { return first_size; }
     const uint8_t* mapping_prefix() const { return prefix; }
-    template<class Sink> bool feed(const uint8_t* p,size_t n,Sink&& sink) {
+    template<class Sink, class Chain, class Comment> bool feed(const uint8_t* p,size_t n,Sink&& sink,Chain&& chain,Comment&& on_comment) {
         while(n || phase==Payload) {
             if(phase==Header) {
                 if(!n) break;
-                if(eos) return fail("data after EOS");
                 size_t k=n<27-h?n:27-h;
                 memcpy(header+h,p,k);h+=k;p+=k;n-=k;
                 if(h<27) continue;
                 if(memcmp(header,"OggS",4)||header[4]!=0) return fail("bad capture/version");
                 uint32_t s=le(header+14), q=le(header+18);
+                if(eos) {
+                    if(!(header[5]&2)||(header[5]&1)||q!=0||s==serial)
+                        return fail("invalid BOS after EOS");
+                    if(!chain(serial,sequence,s)) return fail("chain cancelled");
+                    first=true; packet_open=false; have_page=false; eos=false;
+                    first_size=0; metadata_remaining=0; unknown_metadata=false;
+                    audio_started=false; join_gap_used=false; skip_packet=false;
+                    verify_join_frame=false; frame_prefix_size=0;
+                    capture_comment=false;comment.clear();
+                }
                 if(!have_page) {
                     if(!(header[5]&2)||(header[5]&1)) return fail("missing BOS or unexpected continuation");
                     serial=s;have_page=true;
@@ -80,6 +93,8 @@ public:
                         bool zero_granule=true;
                         for(unsigned g=6;g<14;++g)if(header[g])zero_granule=false;
                         skip_packet=metadata_remaining || (unknown_metadata && !audio_started && zero_granule && !verify_join_frame);
+                        capture_comment=skip_packet && (p[0]&0x7f)==4;
+                        comment.clear();
                     }
                     size_t k=n<left?n:left;
                     if(first) {
@@ -103,7 +118,11 @@ public:
                         if(emit&&!sink(a,emit)) return fail("sink cancelled");
                         audio_started=true;
                     }
-                    // Optional FLAC metadata is skipped: STREAMINFO alone is sufficient.
+                    if(capture_comment){
+                        if(k<=COMMENT_LIMIT-comment.size())comment.insert(comment.end(),p,p+k);
+                        else {capture_comment=false;comment.clear();}
+                    }
+                    // Optional FLAC metadata is not emitted into the native decoder.
                     p+=k;n-=k;left-=k;
                     if(left) continue;
                 }
@@ -119,6 +138,8 @@ public:
                         unknown_metadata=metadata_remaining==0;
                         first=false;
                     } else if(skip_packet) {
+                        if(capture_comment)on_comment(serial,comment.data(),comment.size());
+                        capture_comment=false;comment.clear();
                         if(metadata_remaining)--metadata_remaining;
                     } else {
                         if(verify_join_frame) return fail("short live join frame");
@@ -129,5 +150,8 @@ public:
             }
         }
         return true;
+    }
+    template<class Sink, class Chain> bool feed(const uint8_t* p,size_t n,Sink&& sink,Chain&& chain) {
+        return feed(p,n,sink,chain,[](uint32_t,const uint8_t*,size_t){});
     }
 };

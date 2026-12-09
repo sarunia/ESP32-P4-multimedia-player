@@ -1,4 +1,5 @@
 #include "RadioServices.hpp"
+#include "RadioTlsGuard.hpp"
 #include "esp_http_client.h"
 #include "esp_crt_bundle.h"
 #include "cJSON.h"
@@ -27,6 +28,11 @@ unsigned generation = 0;
 
 // The only callers are the service task. Never block the LVGL or audio tasks.
 std::string get(const std::string &url, size_t limit) {
+    std::unique_lock<std::mutex> gate(radio_tls_guard::auxiliary_mutex(),std::try_to_lock);
+    if(!gate.owns_lock()||!radio_tls_guard::permitted(false)){
+        ESP_LOGI(TAG,"[AUX TLS] Deferred: buffer, memory or auxiliary HTTPS busy");
+        return {};
+    }
     esp_http_client_config_t config{};
     config.url = url.c_str();
     config.timeout_ms = 5000;
@@ -284,12 +290,16 @@ void service_task(void *) {
             update_date();
             auto now = esp_timer_get_time();
             if (!requested && !quit && now - last_weather >= 600000000LL) {
-                update_weather();
-                last_weather = esp_timer_get_time();
+                if(radio_tls_guard::permitted(false)){
+                    update_weather();
+                    last_weather = esp_timer_get_time();
+                }else last_weather=now-590000000LL;
             }
             if (!requested && !quit && now - last_calendar >= 3600000000LL) {
-                update_calendar();
-                last_calendar = esp_timer_get_time();
+                if(radio_tls_guard::permitted(false)){
+                    update_calendar();
+                    last_calendar = esp_timer_get_time();
+                }else last_calendar=now-3590000000LL;
             }
             vTaskDelay(pdMS_TO_TICKS(250));
         }
