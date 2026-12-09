@@ -2,9 +2,9 @@
 
 **Trzy natywne aplikacje audio dla Waveshare ESP32-P4-WIFI6-Touch-LCD-7B, zintegrowane z fabrycznym pulpitem ESP-Brookesia: OpenFM, SD Audio Player i InternetRadio. Wspólny stereofoniczny tor audio I²S0 / PCM5102A, bez Arduino Core.**
 
-![ESP-IDF](https://img.shields.io/badge/ESP--IDF-5.5.5-blue) ![ESP32-P4](https://img.shields.io/badge/Target-ESP32--P4-red) ![LVGL](https://img.shields.io/badge/LVGL-9.5.0-green) ![OpenFM](https://img.shields.io/badge/OpenFM-V0.8b-blue) ![SD Audio Player](https://img.shields.io/badge/SD%20Audio%20Player-V0.1f-blue) ![InternetRadio](https://img.shields.io/badge/InternetRadio-V0.1l-blue) ![Status](https://img.shields.io/badge/Status-development-orange)
+![ESP-IDF](https://img.shields.io/badge/ESP--IDF-5.5.5-blue) ![ESP32-P4](https://img.shields.io/badge/Target-ESP32--P4-red) ![LVGL](https://img.shields.io/badge/LVGL-9.5.0-green) ![OpenFM](https://img.shields.io/badge/OpenFM-V0.8b-blue) ![SD Audio Player](https://img.shields.io/badge/SD%20Audio%20Player-V0.1f-blue) ![InternetRadio](https://img.shields.io/badge/InternetRadio-V0.2c-blue) ![Status](https://img.shields.io/badge/Status-development-orange)
 
-**Aktualizacja: 6 grudnia 2026 r.**
+**Aktualizacja: 9 grudnia 2026 r.**
 
 ## O projekcie
 
@@ -14,7 +14,7 @@ Celem projektu jest rozbudowa fabrycznego firmware Waveshare o trzy samodzielne 
 | --- | --- | --- | --- |
 | OpenFM | 200 pozycji katalogu, HLS/MPEG-TS/AAC, ID3 | V0.8b | Działający tor stereo; osobny odbiór całej rewizji nieudokumentowany |
 | SD Audio Player | MP3, FLAC, WAV, AAC z microSD | V0.1f | V0.1d potwierdzona na sprzęcie; nowsze listy i liczniki TEST |
-| InternetRadio | 18 banków, HTTP/HTTPS, MP3/AAC/FLAC/Ogg FLAC, M3U/PLS, pogoda i kalendarz | V0.1l | Potwierdzony odsłuch m.in. Joy Hits i Dance Wave; Auto Recovery w testach |
+| InternetRadio | 18 banków, HTTP/HTTPS, MP3/AAC/FLAC/Ogg FLAC/Vorbis/Opus, M3U/PLS, okładki, pogoda i kalendarz | V0.2c TLS PSRAM + UI DIAG FIX | MP3/AAC i Ogg Opus potwierdzone w testach V0.2c; dalsze testy FLAC/Vorbis i odporności sieciowej |
 
 Rewizje oznaczają najnowsze przygotowane poprawki, nie gwarancję pełnej zgodności wszystkich strumieni i formatów. Zmiany GUI, testy długotrwałe oraz odporność na błędy sieciowe są nadal rozwijane.
 
@@ -32,9 +32,9 @@ Podgląd zestawu trzech ikon. Każda ma 112 × 112 px, format LVGL ARGB8888 i pr
 | :---: | :---: |
 | [![OpenFM](pictures/20261205_123631.jpg)](pictures/20261205_123631.jpg) | [![SD Audio Player](pictures/20261205_162846.jpg)](pictures/20261205_162846.jpg) |
 
-### InternetRadio / aktualny zestaw aplikacji – fotografia z 6 grudnia
+### InternetRadio – fotografia z 7 grudnia 2026 r.
 
-[![ESP32-P4 Multimedia Player – fotografia urządzenia](pictures/20261206_161612.jpg)](pictures/20261206_161612.jpg)
+[![InternetRadio – ESP32-P4 Multimedia Player](pictures/20261207_195450.jpg)](pictures/20261207_195450.jpg)
 
 Kliknięcie fotografii otwiera plik w pełnej rozdzielczości. Ścieżki są względne wobec głównego katalogu repozytorium. Fotografie dokumentują poszczególne etapy rozwoju, więc mogą przedstawiać wcześniejsze wersje GUI.
 
@@ -92,7 +92,7 @@ Projekt bazuje na źródłach fabrycznego firmware Waveshare z katalogu `firmwar
 | ESP-IDF | 5.5.5 |
 | ESP-Brookesia Core | 0.6.0 |
 | LVGL | 9.5.0 |
-| Espressif ESP Audio Codec | 2.4.1 |
+| Espressif ESP Audio Codec | 2.6.2 |
 | ESP Hosted | 1.4.7 |
 | ESP Wi-Fi Remote | 0.14.5 |
 | ESP Board Manager | 0.7.6 |
@@ -100,7 +100,7 @@ Projekt bazuje na źródłach fabrycznego firmware Waveshare z katalogu `firmwar
 | System budowania | CMake + Ninja, ESP-IDF Component Manager |
 | Środowisko programistyczne | Visual Studio Code, ESP-IDF, Windows PowerShell |
 
-Wersje powyżej odpowiadają logowi udanej kompilacji V0.3. W projekcie warto zachować `dependencies.lock` dla odtwarzalności środowiska.
+Wersje stanowią konfigurację bazową projektu; ESP Audio Codec zaktualizowano z 2.4.1 do 2.6.2, a ESP-Hosted pozostawiono w wersji 1.4.7. W projekcie warto zachować `dependencies.lock` dla odtwarzalności środowiska.
 
 ## Architektura OpenFM
 
@@ -375,16 +375,16 @@ Worker odczytuje plik porcjami 32 KiB w PSRAM, dekoduje i przesyła PCM do I²S0
 
 ## InternetRadio – uniwersalne radio internetowe
 
-Trzecia aplikacja, oparta na układzie SD Audio Player oraz bankach wcześniejszego projektu ESP32-S3. W odróżnieniu od OpenFM nie jest związana z jednym dostawcą HLS. Najnowsza wersja silnika: **V0.1l Auto Recovery TEST**, GUI: V0.1k.
+Trzecia aplikacja, oparta na układzie SD Audio Player oraz bankach wcześniejszego projektu ESP32-S3. W odróżnieniu od OpenFM nie jest związana z jednym dostawcą HLS. Najnowsza testowana wersja: **V0.2c TLS PSRAM + UI DIAG FIX**. Niezależny bufor PCM, osobne zadanie I²S, automatyczne pobieranie okładek i optymalizacja listy stacji ograniczają wpływ GUI i HTTPS na odtwarzanie.
 
 ### Banki i sterowanie
 
 - 18 banków, do 99 poprawnych pozycji w każdym (maksymalnie 1782 miejsca, nie gwarantowana liczba aktywnych stacji).
-- Podstawowe źródło: [ESP32_stream](https://github.com/sarunia/ESP32_stream), pliki `radio_v2_bank_01` … `radio_v2_bank_18` z gałęzi `main`. Awaryjnie `/bank01.txt` … `/bank18.txt` na microSD.
+- Podstawowe źródło: [ESP32_stream](https://github.com/sarunia/ESP32_stream), pliki `radio_v2_bank_01` … `radio_v2_bank_18` z gałęzi `main`. Awaryjnie `/sdcard/bank01.txt` … `/sdcard/bank18.txt` na microSD.
 - Format: nazwa stacji i URL HTTP/HTTPS w jednym wierszu. Puste, komentarze i niepoprawne wpisy są pomijane. Końcowe oznaczenia `Bank X Stacja Y` usuwane są z prezentowanej nazwy. Adres strumienia pozostaje bez zmian.
-- Banki buforowane w RAM w bieżącej sesji; NVS `inet_radio` przechowuje ostatni bank i pozycje dla poszczególnych banków. Karta SD nie jest nadpisywana.
+- Banki buforowane w RAM w bieżącej sesji aplikacji: pierwszy odczyt banku z GitHuba, awaryjnie SD, kolejne wybory z RAM. Zmiana stacji nie pobiera ponownie banku. Ponowne otwarcie aplikacji umożliwia pobranie aktualnej listy. NVS `inet_radio` przechowuje ostatni bank i pozycje dla poszczególnych banków. Karta SD nie jest nadpisywana.
 - Dwa pola Hi-Fi w drugiej linii: STACJA (cyjan), BANK (róż), wartości bieżące Montserrat 26, sumy Montserrat 16. Długie nazwy i metadane przewijają się poziomo.
-- Od V0.1k lista stacji wykorzystuje ciągłe przewijanie LVGL, bezwładność, automatyczny pasek i przewijanie do zaznaczonej pozycji.
+- Od V0.1k lista stacji wykorzystuje ciągłe przewijanie LVGL, bezwładność, automatyczny pasek i przewijanie do zaznaczonej pozycji. V0.2c wykorzystuje pulę 15 wielokrotnie używanych wierszy zamiast tworzenia do 99 osobnych obiektów.
 
 ```text
 Numer stacji / banku            EXIT
@@ -416,37 +416,59 @@ LISTA STACJI / INFO       HH:MM:SS
 | Ogg FLAC | Rozpakowanie Ogg do natywnego FLAC, potwierdzony odsłuch 44,1 i 48 kHz |
 | M3U, PLS | Rozwiązywanie adresów, również względnych i zagnieżdżonych; serwery alternatywne |
 | HLS / M3U8 | Nieobsługiwane w InternetRadio; OpenFM posiada osobny silnik HLS |
-| Ogg Vorbis / Opus | Nieobsługiwane |
+| Ogg Vorbis / Opus | Rozpoznawanie kodeka na podstawie nagłówka BOS i dekodowanie przez ESP Audio Codec 2.6.2; Opus 48 kHz potwierdzony w V0.2c, pełny odbiór Vorbis pozostaje do wykonania |
 
 ```mermaid
 flowchart TD
     BANK[GitHub / microSD / NVS] --> UI[InternetRadio / LVGL]
     UI --> URL[Oryginalny URL stacji]
     URL --> HTTP[HTTP / HTTPS / przekierowania / M3U / PLS]
-    HTTP --> NET[inet_radio_net / ICY / Ogg FLAC]
-    NET --> BUF[Bufor strumienia 64 KiB PSRAM]
+    HTTP --> NET[inet_radio_net / ICY / Ogg probe]
+    NET --> BUF[Bufor strumienia 512 KiB PSRAM]
     BUF --> DEC[inet_radio / dekoder Espressif]
-    DEC --> PCM[PCM / głośność / MUTE]
-    PCM --> DAC[I2S0 / PCM5102A / stereo]
-    NET --> META[ICY StreamTitle]
+    DEC --> PCM[Bufor PCM 256 KiB PSRAM]
+    PCM --> TX[inet_radio_i2s / głośność / MUTE]
+    TX --> DAC[I2S0 / PCM5102A / stereo]
+    NET --> META[ICY / metadane FLAC i Ogg]
     META --> UI
+    META --> ART[Artwork / cache SD / TLS Guard]
+    ART --> API[iTunes Search API / JPEG]
+    API --> ART
+    ART --> UI
     DEC --> UI
     DEC -->|EOF / błąd / watchdog| RETRY[Auto Recovery / backoff]
     RETRY --> URL
     SERVICES[radio_services / pogoda / kalendarz] --> UI
 ```
 
-Producent `inet_radio_net` (priorytet 4, stos 12 288 B) pobiera dane i usuwa bloki ICY, a konsument `inet_radio` (priorytet 5, stos 24 576 B) dekoduje próbki. Bufor FreeRTOS StreamBuffer ma pojemność 64 KiB w PSRAM; wstępne buforowanie do 12 KiB lub maks. 3 s. Zadanie `radio_services` obsługuje banki, pogodę i kalendarz niezależnie od audio. Przy zmianie stacji i ponownym połączeniu dekoder i I²S są inicjalizowane od nowa.
+Producent `inet_radio_net` pobiera dane i usuwa bloki ICY, konsument `inet_radio` dekoduje próbki, a niezależne zadanie `inet_radio_i2s` przekazuje PCM do DAC. Oba bufory danych znajdują się w PSRAM. Przy zmianie stacji i ponownym połączeniu tor jest inicjalizowany od nowa.
 
-Parametry audio: bitrate z dekodera lub ICY, w razie braku oszacowanie na podstawie danych i próbek; częstotliwość PCM, liczba bitów zgłoszona przez dekoder, format. Wyjście fizyczne I²S0 jest stereo 16-bit. Nie jest to tor bit-perfect dla 24/32-bitowych nagrań. `StreamTitle` ICY dzielony jest na wykonawcę i tytuł wg separatora ` - `; metadane zależą od nadawcy i mogą wyprzedzać audio.
+| Parametr | V0.2c |
+| --- | --- |
+| Zadanie sieciowe | Priorytet 4, stos 12 KiB |
+| Dekoder audio | Priorytet 5, stos 24 KiB |
+| Wyjście I²S | Priorytet 7, stos 4 KiB |
+| Bufor sieciowy | 512 KiB PSRAM |
+| Bufor zdekodowanego PCM | 256 KiB PSRAM |
+| Początkowy zapas PCM | 120 ms |
+| Roboczy zapas PCM | 500 ms, ograniczony pojemnością bufora przy wysokim próbkowaniu |
+| I²S DMA | 8 × 256 ramek stereo, 8 KiB danych próbek |
+| Prebuffer MP3/AAC/Vorbis/Opus | 10% (52 429 B) |
+| Prebuffer FLAC/Ogg FLAC | 25% (131 072 B) |
+| Adaptacyjne ponowne buforowanie | Stratne: 15/25/50%; bezstratne: 35/50% po niedoborach danych |
+| Artwork | Osobne zadanie, stos 10 KiB |
+
+Przy 44,1 kHz stereo 16 bitów bufor 256 KiB ma fizyczną pojemność ok. 1,49 s dźwięku, ale docelowy zapas roboczy wynosi 500 ms. Wyjście fizyczne I²S0 jest stereo 16-bit; nie jest to tor bit-perfect dla materiału 24/32-bit. Głośność i MUTE są realizowane cyfrowo w zadaniu wyjściowym. Wstępny próg sieciowy jest przywracany przy ręcznej zmianie stacji. Niezależny PCM ogranicza mikroprzerwy podczas pobierania okładek i obsługi GUI; nie eliminuje długotrwałego niedoboru danych z serwera.
+
+Bitrate jest ustalany z pomiaru strumienia, ICY i informacji dekodera. Metadane ICY oraz FLAC/Ogg są rozdzielane na wykonawcę i tytuł, również gdy cały zapis `Wykonawca - Tytuł` znajduje się w polu TITLE. Dostępność i synchronizacja metadanych zależą od nadawcy. Obsługa zmian OpusTags w czasie transmisji wymaga dalszej weryfikacji.
 
 ### Ogg FLAC i playlisty
 
-Parser `RadioOggFlac.hpp` składa pakiety ze stron Ogg, rozpoznaje mapowanie FLAC 1.0, przekazuje STREAMINFO oraz ramki do dekodera. Serwery live mogą odtworzyć nagłówki, po czym przeskoczyć z numeru strony 1 lub 2 do aktualnej strony transmisji. V0.1f–h umożliwiają taki start, V0.1l dodatkowo obsługuje nieznaną liczbę nagłówków (`00 00`) i rozpoznawanie metadanych. Kontrole ciągłości właściwego audio pozostają aktywne. Nie jest to ogólny demultiplekser wszystkich kodeków Ogg.
+Parser `RadioOggFlac.hpp` składa pakiety ze stron Ogg, rozpoznaje mapowanie FLAC 1.0, przekazuje STREAMINFO oraz ramki do dekodera. Serwery live mogą odtworzyć nagłówki, po czym przeskoczyć z numeru strony 1 lub 2 do aktualnej strony transmisji. V0.1f–h umożliwiają taki start, V0.1l dodatkowo obsługuje nieznaną liczbę nagłówków (`00 00`) i rozpoznawanie metadanych. Kontrole ciągłości właściwego audio pozostają aktywne. Nie jest to ogólny demultiplekser wszystkich kodeków Ogg. Od V0.1y `RadioOggProbe.hpp` rozróżnia Ogg FLAC, Vorbis i Opus; Vorbis/Opus są przekazywane do odpowiedniego dekodera Espressif.
 
 `RadioPlaylist.hpp` rozpoznaje M3U/PLS na podstawie MIME, URL lub treści, rozwiązuje adresy względne, usuwa powtórzenia i ogranicza zagnieżdżenie do czterech poziomów. HLS jest rozpoznawane i odrzucane, a nie interpretowane jako zwykła lista serwerów. V0.1l ręcznie obsługuje przekierowania HTTP/HTTPS, również HTTPS → HTTP; dla połączeń HTTPS zachowuje weryfikację certyfikatów. Przejście na HTTP oznacza brak szyfrowania transmisji. Limit sześciu prób w pętli przekierowań i 24 odwiedzonych adresów ogranicza zapętlenie. Playlisty są ograniczone do 32 KiB.
 
-### Auto Recovery – V0.1l TEST
+### Auto Recovery i adaptacyjne buforowanie
 
 Po EOF, błędzie połączenia, parsera lub dekodowania silnik zwalnia zasoby, a następnie ponawia sesję od oryginalnego URL z banku, aby uzyskać świeżą playlistę, adres docelowy lub token (jeżeli dostawca wydaje go w odpowiedzi). Próby trwają, dopóki użytkownik nie zatrzyma transmisji lub nie wybierze innej stacji.
 
@@ -461,6 +483,44 @@ Po EOF, błędzie połączenia, parsera lub dekodowania silnik zwalnia zasoby, a
 
 Watchdog jest kontrolą postępu wykonywaną w pętli silnika, nie niezależnym nadzorcą wymuszającym przerwanie całkowicie zablokowanego dekodera. Zamykanie może czekać na zakończenie operacji sieciowej. HTTP 403 jest raportowane jako odmowa dostępu; ponawianie nie usuwa ograniczeń dostawcy. Adresy diagnostyczne są logowane bez części zapytania URL. Automatyczne odzyskiwanie i przełączanie alternatywnych serwerów wymagają dalszych testów długotrwałych.
 
+### Okładki albumów – Artwork
+
+- Źródło: Apple iTunes Search API (HTTPS), wyszukiwanie wykonawcy i tytułu w katalogach PL, DE i US. Nie wymaga klucza API.
+- Normalizacja znaków diakrytycznych, współwykonawców, dopisków wersji oraz ostrożne dopasowanie różnic w pisowni. Preferowane jest dopasowanie utworu; w razie braku wyniku możliwa jest okładka wykonawcy.
+- Pobranie JPEG z domeny `mzstatic.com`: 100 × 100 px, dekodowanie i skalowanie do 128 × 128 px RGB565 (32 KiB). Bufory odpowiedzi JSON i JPEG w PSRAM, limity odpowiednio 96 i 128 KiB.
+- Trwały cache SD: 16 pozycji utworów i 16 pozycji wykonawców; oddzielne klucze, cache negatywny dla nieudanych wyszukiwań. Rozbudowa do 2000 + 500 pozycji jest planowana, nie wdrożona.
+- TLS Guard ogranicza dodatkowe połączenia HTTPS na podstawie dostępnej pamięci, największych bloków, wieku sesji i zapasu audio. Przy znanym bitrate Artwork wymaga co najmniej 120 ms PCM i 1000 ms łącznego szacowanego zapasu sieciowego i PCM; nie wymaga już sztywnego zapełnienia bufora sieciowego 25%. Przy nieznanym bitrate pozostaje ostrożniejszy próg.
+- Gdy warunki nie są spełnione, wyszukiwanie jest odraczane; poprzednia okładka może pozostać widoczna. Okładka rezerwowa nie musi przedstawiać właściwego wydania utworu.
+
+### Diagnostyka ekranowa V0.2c UI DIAG FIX
+
+Cztery wiersze diagnostyczne (wartości poglądowe):
+
+```text
+URL: https://example.org/stream
+BUF 244/512K 47% | HTTP 200 | R:0 | P:0 | PCM:0
+MIN/SR 8%/45% | RX 319k | PCM BUF 499 ms
+SESJA 00:02:01 | AUDIO 00:02:01
+```
+
+Długie URL: początek nieruchomy przez 2 s, przewijanie 25 px/s, pauza końcowa 3 s i powrót na początek. Pogoda i kalendarz przesunięte niżej o 24 px; suwak głośności bez zmian. R oznacza ponowne połączenia, P ponowne buforowania, PCM wykryte przerwy dostarczania próbek (wskaźnik programowy, nie bezpośredni pomiar DAC). RX to szybkość odbioru danych, PCM BUF to czasowy zapas zdekodowanego audio.
+
+### Pamięć TLS i stabilność SDIO
+
+W ESP-Hosted 1.4.7 wystąpił restart `assert failed: sdio_rx_get_buffer` przy nieudanej alokacji 9216 B. Sterownik hosta wymaga pamięci INTERNAL/DMA/8BIT wyrównanej do 64 B. Przeniesienie dynamicznych alokacji mbedTLS do PSRAM zmniejszyło konkurencję o pamięć wewnętrzną. Zachowano programowy AES, sprzętowy MPI/SHA, rezerwę 4096 B i SDIO 4-bit/40 MHz, kolejki 20/20 oraz MEMPOOL. Nie zmieniano sterownika ani jego asercji.
+
+```ini
+CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
+# CONFIG_MBEDTLS_INTERNAL_MEM_ALLOC is not set
+# CONFIG_MBEDTLS_HARDWARE_AES is not set
+CONFIG_MBEDTLS_HARDWARE_MPI=y
+CONFIG_MBEDTLS_HARDWARE_SHA=y
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0
+CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL=4096
+```
+
+Zmiana dotyczy całego firmware, również pozostałych aplikacji. Wymaga ich testów regresji; dane TLS mogą trafiać do zewnętrznej pamięci, co należy uwzględnić przy ocenie bezpieczeństwa urządzenia.
+
 ### Pogoda i kalendarz
 
 Pogodynka OpenWeatherMap dla Piły: temperatura, opis i ikona, rotacyjne informacje o ciśnieniu, wilgotności, temperaturze odczuwalnej, wietrze, porywach, wschodzie i zachodzie słońca. Pobieranie HTTPS co 10 minut; rotacja co 10 s. Aby włączyć pogodę, zapisz własny klucz API w jednej linii pliku `weather_key.txt` w katalogu głównym microSD. Nie publikuj go. Bez klucza radio nadal działa.
@@ -471,11 +531,26 @@ Od V0.1i usunięto małą kartkę kalendarza i przeznaczono pełną szerokość 
 
 ### Potwierdzone testy i otwarte zagadnienia
 
-- Joy Hits Radio (17/54) – Ogg FLAC po poprawce Live Join.
-- Dance Wave (17/52) – playlisty M3U i Ogg FLAC po V0.1g; użytkownik potwierdził odtwarzanie stacji.
-- Logi sprzętowe potwierdzają inicjalizację FLAC/Ogg 44,1 oraz 48 kHz i I²S0 dla `audio/ogg` oraz `application/ogg`, także w obecności ICY.
-- Nie wszystkie adresy banków działają; występowały HTTP 403, timeouty, reset TCP i przekierowania HTTPS → HTTP. Nie wszystkie można naprawić po stronie odtwarzacza.
-- Zgłoszona krótka przerwa FLAC podczas otwierania listy stacji: prawdopodobne obciążenie tworzeniem obiektów LVGL; wymaga pomiaru. Plan V0.1m: cache listy per bank, rozważenie bufora 256 KiB i diagnostyka niedoborów audio. **Nie wdrożono jeszcze tych zmian.**
+- Wcześniejsze testy: Joy Hits Radio, Dance Wave i Roxy Radio – Ogg FLAC, 44,1/48 kHz; ponowny pełny odbiór FLAC w V0.2c pozostaje do wykonania.
+- V0.2c: MP3 do 320 kb/s, AAC do 320 kb/s, Ogg Opus 48 kHz (CRo Wave, Jazz, D-dur, Vltava). Ogg Vorbis wymaga pełnego testu sprzętowego.
+- W odsłuchu V0.2c użytkownik nie zgłaszał wcześniejszych mikroprzerw przy pobieraniu okładek i otwieraniu listy. Pierwsze utworzenie listy 99 stacji: około 41 ms; ponowne otwarcia około 3–6 ms (czas obsługi kodu, nie całego odświeżenia LCD).
+
+Podsumowanie dwóch oddzielnych logów z 8 grudnia 2026 r. po przeniesieniu TLS do PSRAM:
+
+| Parametr | Bank 18 | Bank 17 |
+| --- | ---: | ---: |
+| Czas pracy urządzenia | 34 min 15 s | 38 min 16 s |
+| Testowane pozycje | 49 | 31 z 54 |
+| Uruchomione strumienie | 41 | 31 |
+| Operacje HTTPS Artwork | 122 | 105 |
+| Wyświetlone okładki / nowe metadane | 41/51 | 34/38 |
+| Minimalna raportowana wolna DMA | 37 011 B | 48 439 B |
+| Minimalny największy blok DMA | 16 896 B | 36 864 B |
+| Nieplanowane restarty | 0 | 0 |
+
+Przed zmianą TLS odnotowano wolną DMA 9571 B i największy blok 7296 B podczas HTTPS. Powyższe minima pochodzą z różnych sesji, nie identycznego benchmarku. Łącznie 227 operacji HTTPS Artwork i ponad 72 minuty pracy w dwóch testach bez restartów. Nie stanowi to gwarancji stabilności wielogodzinnej ani pomiaru chwilowych minimów między próbkami.
+
+New Clear Radio: powtarzające się opróżnienia bufora, wymaga analizy mechanizmu odzyskiwania. Radio MBOX: jeden niedobór danych, automatyczne wznowienie po ok. 4,94 s i zwiększeniu prebuffer do 15%. Pozostałe problematyczne adresy banku 18 pozostają do aktualizacji przez właściciela banków; HTTP 404, HTML zamiast audio, blokady regionalne oraz HLS nie są dowodem awarii dekodera.
 
 ## Struktura komponentów
 
@@ -510,6 +585,13 @@ firmware/brookesia/
 │   │   ├── RadioParsers.hpp
 │   │   ├── RadioPlaylist.hpp
 │   │   ├── RadioOggFlac.hpp
+│   │   ├── RadioOggProbe.hpp
+│   │   ├── RadioPcmPolicy.hpp
+│   │   ├── RadioTlsGuard.hpp
+│   │   ├── RadioArtwork.cpp / .hpp
+│   │   ├── ArtworkJpeg.c / .h
+│   │   ├── ArtworkJpegConfig.h
+│   │   ├── ArtworkJpeg_LICENSE.txt
 │   │   ├── RadioWeatherIcon.hpp
 │   │   ├── RadioClockDigits.hpp
 │   │   └── img_app_internetradio.hpp
@@ -534,7 +616,10 @@ firmware/brookesia/
 | SDMetadata | Metadane, formaty i obliczanie czasu utworu |
 | SDClockDigits.hpp | Bitmapy cyfr zegara odtwarzacza SD |
 | InternetRadio | GUI, wybór banków, stacje, kalendarz i zegar |
-| RadioEngine | HTTP/HTTPS, dekodowanie, ICY, Auto Recovery |
+| RadioEngine | HTTP/HTTPS, dekodowanie, niezależny PCM/I²S, ICY, Auto Recovery |
+| RadioPcmPolicy / RadioTlsGuard | Polityka buforowania i ochrona operacji HTTPS |
+| RadioArtwork / ArtworkJpeg | Wyszukiwanie okładek, cache SD, dekodowanie JPEG |
+| RadioOggProbe | Identyfikacja FLAC/Vorbis/Opus w Ogg |
 | RadioServices | Banki, NVS, pogoda, kalendarz |
 | RadioParsers / RadioPlaylist / RadioOggFlac | Parsery tekstu, playlist i Ogg FLAC |
 | img_app_*.hpp | Bitmapy ikon launchera |
@@ -554,7 +639,7 @@ W stosunku do wcześniejszego układu projektu powiększono partycję FACTORY z 
 | factory | `0x200000` | 10 MiB |
 | storage | `0xC00000` | 6 MiB |
 
-Tablica partycji w tej kompilacji znajduje się pod `0x9000`. Dla porównania firmware V0.3 zajmował `0x836700` B (około 8,21 MiB), a V0.5b `0x8379C0` B. W V0.5b pozostawało `0x1C8640` B (około 18% partycji). Ostatnia udokumentowana udana kompilacja z SD Audio Player i zmianą FATFS: `0x84C3F0` B (8,30 MiB); wolne `0x1B3C10` B (1,70 MiB, 17%). Jest to historyczny pomiar sprzed dodania InternetRadio i ikon; aktualny rozmiar należy odczytać z `idf.py build`.
+Tablica partycji w tej kompilacji znajduje się pod `0x9000`. Dla porównania firmware V0.3 zajmował `0x836700` B (około 8,21 MiB), a V0.5b `0x8379C0` B. W V0.5b pozostawało `0x1C8640` B (około 18% partycji). Ostatnia udokumentowana udana kompilacja z SD Audio Player i zmianą FATFS: `0x84C3F0` B (8,30 MiB); wolne `0x1B3C10` B (1,70 MiB, 17%). Jest to pomiar historyczny. Log z 8 grudnia 2026 r. dla V0.2c: `0x8A7EA0` B (9 076 384 B, ok. 8,66 MiB), wolne `0x158160` B (ok. 1,34 MiB, 13%). Aktualny rozmiar należy kontrolować po każdej kompilacji. SPIFFS w tym logu: 5 678 875 / 5 775 761 B (98,3% wykorzystania).
 
 > [!WARNING]
 > Powyższy układ dotyczy zmodyfikowanego projektu, a nie wszystkich wersji fabrycznego firmware. Przed pierwszą instalacją należy wykonać kopię pełnej pamięci Flash i zweryfikować układ partycji. Samo `app-flash` nie przenosi STORAGE ani nie aktualizuje tablicy partycji.
@@ -566,9 +651,9 @@ Tablica partycji w tej kompilacji znajduje się pod `0x9000`. Dla porównania fi
 - Źródła firmware ESP-Brookesia dla właściwej wersji sprzętowej Waveshare.
 - ESP-IDF 5.5.5, poprawnie skonfigurowane narzędzia RISC-V i środowisko Pythona.
 - Docelowy układ `esp32p4`, właściwa konfiguracja BSP dla `esp32_p4_wifi6_touch_lcd_7b`.
-- Komponent OpenFM w `components/OpenFM` oraz zależność `espressif/esp_audio_codec` w wersji `2.4.1` w istniejącym `main/idf_component.yml`.
+- Komponent OpenFM w `components/OpenFM` oraz zależność `espressif/esp_audio_codec` w wersji `2.6.2` w `main/idf_component.yml` oraz zgodna wersja w `components/XiaozhiApp/idf_component.yml`. Zachowaj `dependencies.lock`.
 - Komponent `components/SDAudioPlayer` obok OpenFM, włączona obsługa LFN/UTF-8 w FATFS oraz odpowiednie dekodery plikowe. Komplet aktualnego komponentu SD V0.1f wraz z silnikiem i katalogiem z wcześniejszych rewizji.
-- Komplet `components/InternetRadio` (GUI V0.1k, silnik/parser V0.1l, usługi kalendarza V0.1a i parser V0.1c). Zachowaj wszystkie nagłówki ikon i istniejące zależności. Archiwa poprawek są przyrostowe, nie stanowią samodzielnego projektu.
+- Komplet `components/InternetRadio` z poprawkami do V0.2c UI DIAG FIX, w tym Artwork, Ogg probe i PCM policy. Zachowaj konfigurację TLS PSRAM z powyższej sekcji oraz włączone dekodery Opus, Vorbis i Ogg simple decoder. Zachowaj wszystkie nagłówki ikon i istniejące zależności. Archiwa poprawek są przyrostowe, nie stanowią samodzielnego projektu.
 - Włączona obsługa dekodera TS i AAC w konfiguracji ESP Audio Codec; zachowane ustawienia fabrycznego BSP.
 - Partycja aplikacji wystarczająca dla aktualnego firmware.
 - Aktualny `board_codec.c` z obsługą głośności systemowej z etapu V0.6 oraz `CMakeLists.txt` komponentu OpenFM z etapu V0.6g (m.in. zależności `esp_driver_pcnt`, `esp_timer`, `esp_driver_gpio`, `esp_http_client`, `json`, `mbedtls`).
@@ -602,6 +687,17 @@ idf.py -p COM4 monitor
 ```
 
 Monitor zatrzymujemy klawiszami `Ctrl + ]`. Przy pierwszej instalacji lub zmianie układu partycji konieczna jest osobna procedura migracji i odtworzenia danych; nie należy stosować powyższego `app-flash` jako kompletnej instalacji na nieprzygotowanej płytce.
+
+### Migracja projektu na inny komputer
+
+Skopiuj kompletny katalog projektu (w tym `components`, `managed_components`, `main`, zasoby, `sdkconfig`, `sdkconfig.defaults`, `dependencies.lock`, tablicę partycji i `.vscode`). Zainstaluj ESP-IDF 5.5.5 wraz z narzędziami oraz rozszerzenie ESP-IDF w VS Code. Nie przenoś starego środowiska Python; katalog `build` można pominąć. Na nowym komputerze wykonaj `idf.py reconfigure` i `idf.py build`; jeśli przeniesiono `build`, usuń wygenerowane pliki lub użyj `idf.py fullclean`. Zweryfikuj ścieżki bezwzględne, target i port COM. Nie wykonuj `set-target` bez potrzeby, ponieważ może odtworzyć konfigurację.
+
+Zapis monitoringu z datą i godziną rozpoczęcia:
+
+```powershell
+New-Item -ItemType Directory -Force -Path ".\LOGS" | Out-Null
+idf.py -p COM4 monitor 2>&1 | Tee-Object -FilePath ".\LOGS\InternetRadio_V02c_$(Get-Date -Format 'yyyy-MM-dd_HH-mm-ss').txt"
+```
 
 ### Gdy Ninja nie wykrywa nowych plików
 
@@ -641,7 +737,7 @@ W przypadku SD Audio Player szukaj komunikatów `SD_AUDIO` dotyczących otwieran
 
 ### Diagnostyka InternetRadio i czas systemowy
 
-W monitorze `idf.py -p COM4 monitor` szukaj `INET_RADIO`, `INET_SERVICES`, `AUD_Dec_Parse`. Przykładowe komunikaty:
+W monitorze `idf.py -p COM4 monitor` szukaj `INET_RADIO`, `INET_ARTWORK`, `INET_SERVICES`, `AUD_Dec_Parse`. Aktualne logi obejmują `[STATS]`, `[PCM BUFFER]`, `[MEM]`, `[ARTWORK MEM]`, `[ARTWORK GUARD]`, `[ARTWORK RESERVE]`, `[UI LIST]` oraz wartości high water mark stosów. Przykładowe komunikaty:
 
 ```text
 INET_RADIO: HTTP status 200, type=audio/ogg, ICY interval=0
@@ -680,8 +776,15 @@ Fabryczny zegar launchera może mieć ustawienie `CST-8` (UTC+8). Dla Polski w f
 - [x] Własne ikony wszystkich trzech aplikacji (112 × 112 ARGB8888).
 - [x] InternetRadio: 18 banków, ICY, FLAC/Ogg, M3U/PLS, pogoda i kalendarz.
 - [x] InternetRadio: kod Auto Recovery, ręczne przekierowania, watchdog postępu.
-- [ ] Testy długotrwałe V0.1l, utrata Wi-Fi, wygasające adresy, PLS i alternatywne serwery.
-- [ ] InternetRadio V0.1m: optymalizacja listy i buforów po pomiarach przerw FLAC.
+- [x] InternetRadio: bufor sieciowy 512 KiB, niezależny PCM 256 KiB, osobne zadanie I²S i wirtualizacja listy.
+- [x] InternetRadio: Artwork iTunes, cache SD, dopasowanie rezerwowe wykonawcy, TLS Guard.
+- [x] InternetRadio: Ogg probe, Opus/Vorbis w ESP Audio Codec 2.6.2; test Opus.
+- [x] TLS PSRAM i dwa testy bez restartów SDIO.
+- [x] Czterowierszowa diagnostyka, przewijanie URL.
+- [ ] V0.2d: trwały cache 2000 utworów i 500 wykonawców, aliasy, normalizacja wersji i roku, filtrowanie reklam, szybsze okładki rezerwowe i dodatkowe źródło Artwork.
+- [ ] Analiza ponownego buforowania New Clear Radio oraz diagnostyka fragmentacji pamięci.
+- [ ] Wielogodzinne testy, FLAC/Vorbis/OpusTags, utrata Wi-Fi, regresja OpenFM i SD Audio Player po aktualizacji kodeka i TLS.
+- [ ] InternetRadio: osobny etap obsługi HLS; ewentualny tryb lokalnych banków i synchronizacji SD.
 - [ ] Fonty LVGL z polskimi znakami.
 - [ ] Opcjonalne testy ciągłego I²S i docelowego 32-bitowego toru PCM.
 
@@ -731,7 +834,17 @@ Fabryczny zegar launchera może mieć ustawienie `CST-8` (UTC+8). Dla Polski w f
 | V0.1j | Pola STACJA/BANK w stylu Hi-Fi |
 | V0.1k | Płynna lista stacji LVGL |
 | V0.1l | Auto Recovery, ręczne przekierowania, watchdog, obsługa nieznanej liczby nagłówków Ogg FLAC – TEST |
-| V0.1m | Plan: optymalizacja listy i bufora; niewdrożona |
+| V0.1m–v | Etapy rozwoju buforowania, diagnostyki i Artwork; szczegółowa historia pośrednich rewizji niekompletna |
+| V0.1w | Smart Artwork Search & Recovery, normalizacja i kolejne katalogi iTunes |
+| V0.1x | Test zwiększonego DMA 12 × 512 w celu ograniczenia mikroprzerw |
+| V0.1y | MultiCodec Ogg: rozpoznawanie FLAC/Vorbis/Opus, aktualizacja esp_audio_codec 2.6.2 |
+| V0.1z | Dopasowanie współwykonawców, normalizacja wersji, adaptacyjny prebuffer 10/25% |
+| V0.2a | Optymalizacja pamięci Artwork, stabilizacja metadanych, przewijanie URL |
+| V0.2b | Znaki diakrytyczne, rozdzielanie metadanych, okładka rezerwowa wykonawcy |
+| V0.2c | Niezależny PCM 256 KiB, zadanie I²S, DMA 8 × 256, lista 15 wierszy, czasowy TLS Guard |
+| V0.2c UI DIAG FIX | Cztery wiersze diagnostyczne, przesunięcie pogody i kalendarza |
+| V0.2c TLS PSRAM | Globalna zmiana alokacji mbedTLS; 227 operacji HTTPS Artwork w dwóch logach bez restartów |
+| V0.2d | Plan: Advanced Artwork i dalsza diagnostyka; niewdrożona |
 
 ## Źródła i komponenty zewnętrzne
 
@@ -744,6 +857,8 @@ Fabryczny zegar launchera może mieć ustawienie `CST-8` (UTC+8). Dla Polski w f
 - [Texas Instruments PCM5102A – dokumentacja producenta](https://www.ti.com/lit/ds/symlink/pcm5102a.pdf)
 - [OpenFM](https://open.fm/) – dostawca transmisji radiowych.
 - [ESP32_stream](https://github.com/sarunia/ESP32_stream) – własne banki stacji.
+- [Apple iTunes Search API](https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/iTuneSearchAPI/) – wyszukiwanie okładek.
+- [ESP-Hosted MCU](https://github.com/espressif/esp-hosted-mcu) – transport Wi-Fi; [zgłoszenie SDIO #144](https://github.com/espressif/esp-hosted-mcu/issues/144).
 - [OpenWeatherMap](https://openweathermap.org/api) – API pogody.
 - [Kalendarz Świąt](https://www.kalendarzswiat.pl/dzisiaj) – dodatkowe informacje kalendarzowe.
 - [RFC 9639 – FLAC](https://www.rfc-editor.org/rfc/rfc9639.html) – specyfikacja formatu i mapowania Ogg.
