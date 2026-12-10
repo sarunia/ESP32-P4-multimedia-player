@@ -2,9 +2,9 @@
 
 **Trzy natywne aplikacje audio dla Waveshare ESP32-P4-WIFI6-Touch-LCD-7B, zintegrowane z fabrycznym pulpitem ESP-Brookesia: OpenFM, SD Audio Player i InternetRadio. Wspólny stereofoniczny tor audio I²S0 / PCM5102A, bez Arduino Core.**
 
-![ESP-IDF](https://img.shields.io/badge/ESP--IDF-5.5.5-blue) ![ESP32-P4](https://img.shields.io/badge/Target-ESP32--P4-red) ![LVGL](https://img.shields.io/badge/LVGL-9.5.0-green) ![OpenFM](https://img.shields.io/badge/OpenFM-V0.8b-blue) ![SD Audio Player](https://img.shields.io/badge/SD%20Audio%20Player-V0.1f-blue) ![InternetRadio](https://img.shields.io/badge/InternetRadio-V0.2c-blue) ![Status](https://img.shields.io/badge/Status-development-orange)
+![ESP-IDF](https://img.shields.io/badge/ESP--IDF-5.5.5-blue) ![ESP32-P4](https://img.shields.io/badge/Target-ESP32--P4-red) ![LVGL](https://img.shields.io/badge/LVGL-9.5.0-green) ![OpenFM](https://img.shields.io/badge/OpenFM-V0.8b-blue) ![SD Audio Player](https://img.shields.io/badge/SD%20Audio%20Player-V0.1f-blue) ![InternetRadio](https://img.shields.io/badge/InternetRadio-V0.2e%20TEST-blue) ![Status](https://img.shields.io/badge/Status-development-orange)
 
-**Aktualizacja: 9 grudnia 2026 r.**
+**Aktualizacja: 10 grudnia 2026 r.**
 
 ## O projekcie
 
@@ -14,7 +14,7 @@ Celem projektu jest rozbudowa fabrycznego firmware Waveshare o trzy samodzielne 
 | --- | --- | --- | --- |
 | OpenFM | 200 pozycji katalogu, HLS/MPEG-TS/AAC, ID3 | V0.8b | Działający tor stereo; osobny odbiór całej rewizji nieudokumentowany |
 | SD Audio Player | MP3, FLAC, WAV, AAC z microSD | V0.1f | V0.1d potwierdzona na sprzęcie; nowsze listy i liczniki TEST |
-| InternetRadio | 18 banków, HTTP/HTTPS, MP3/AAC/FLAC/Ogg FLAC/Vorbis/Opus, M3U/PLS, okładki, pogoda i kalendarz | V0.2c TLS PSRAM + UI DIAG FIX | MP3/AAC i Ogg Opus potwierdzone w testach V0.2c; dalsze testy FLAC/Vorbis i odporności sieciowej |
+| InternetRadio | 18 banków, HTTP/HTTPS, MP3/AAC/FLAC/Ogg FLAC/Vorbis/Opus, M3U/PLS, okładki, pogoda i kalendarz | V0.2e Buffer Diagnostics TEST | V0.2d FIX uruchomiona na sprzęcie; MP3, AAC, Ogg FLAC, Vorbis i Opus potwierdzone w kolejnych testach; V0.2e oczekuje na odbiór |
 
 Rewizje oznaczają najnowsze przygotowane poprawki, nie gwarancję pełnej zgodności wszystkich strumieni i formatów. Zmiany GUI, testy długotrwałe oraz odporność na błędy sieciowe są nadal rozwijane.
 
@@ -375,7 +375,7 @@ Worker odczytuje plik porcjami 32 KiB w PSRAM, dekoduje i przesyła PCM do I²S0
 
 ## InternetRadio – uniwersalne radio internetowe
 
-Trzecia aplikacja, oparta na układzie SD Audio Player oraz bankach wcześniejszego projektu ESP32-S3. W odróżnieniu od OpenFM nie jest związana z jednym dostawcą HLS. Najnowsza testowana wersja: **V0.2c TLS PSRAM + UI DIAG FIX**. Niezależny bufor PCM, osobne zadanie I²S, automatyczne pobieranie okładek i optymalizacja listy stacji ograniczają wpływ GUI i HTTPS na odtwarzanie.
+Trzecia aplikacja, oparta na układzie SD Audio Player oraz bankach wcześniejszego projektu ESP32-S3. W odróżnieniu od OpenFM nie jest związana z jednym dostawcą HLS. Najnowszy przygotowany kod: **V0.2e Buffer Diagnostics TEST**. Ostatnia wersja z udokumentowanym testem sprzętowym: **V0.2d Artwork Diagnostics FIX** (10.12.2026). Obie zachowują architekturę V0.2c i konfigurację TLS PSRAM. Niezależny bufor PCM, osobne zadanie I²S, automatyczne pobieranie okładek i optymalizacja listy stacji ograniczają wpływ GUI i HTTPS na odtwarzanie.
 
 ### Banki i sterowanie
 
@@ -416,7 +416,7 @@ LISTA STACJI / INFO       HH:MM:SS
 | Ogg FLAC | Rozpakowanie Ogg do natywnego FLAC, potwierdzony odsłuch 44,1 i 48 kHz |
 | M3U, PLS | Rozwiązywanie adresów, również względnych i zagnieżdżonych; serwery alternatywne |
 | HLS / M3U8 | Nieobsługiwane w InternetRadio; OpenFM posiada osobny silnik HLS |
-| Ogg Vorbis / Opus | Rozpoznawanie kodeka na podstawie nagłówka BOS i dekodowanie przez ESP Audio Codec 2.6.2; Opus 48 kHz potwierdzony w V0.2c, pełny odbiór Vorbis pozostaje do wykonania |
+| Ogg Vorbis / Opus | Rozpoznawanie kodeka na podstawie nagłówka BOS i dekodowanie przez ESP Audio Codec 2.6.2; Opus 48 kHz potwierdzony w V0.2c, start odtwarzania Vorbis potwierdzony w V0.2d FIX |
 
 ```mermaid
 flowchart TD
@@ -443,7 +443,7 @@ flowchart TD
 
 Producent `inet_radio_net` pobiera dane i usuwa bloki ICY, konsument `inet_radio` dekoduje próbki, a niezależne zadanie `inet_radio_i2s` przekazuje PCM do DAC. Oba bufory danych znajdują się w PSRAM. Przy zmianie stacji i ponownym połączeniu tor jest inicjalizowany od nowa.
 
-| Parametr | V0.2c |
+| Parametr | V0.2c–V0.2e |
 | --- | --- |
 | Zadanie sieciowe | Priorytet 4, stos 12 KiB |
 | Dekoder audio | Priorytet 5, stos 24 KiB |
@@ -488,22 +488,94 @@ Watchdog jest kontrolą postępu wykonywaną w pętli silnika, nie niezależnym 
 - Źródło: Apple iTunes Search API (HTTPS), wyszukiwanie wykonawcy i tytułu w katalogach PL, DE i US. Nie wymaga klucza API.
 - Normalizacja znaków diakrytycznych, współwykonawców, dopisków wersji oraz ostrożne dopasowanie różnic w pisowni. Preferowane jest dopasowanie utworu; w razie braku wyniku możliwa jest okładka wykonawcy.
 - Pobranie JPEG z domeny `mzstatic.com`: 100 × 100 px, dekodowanie i skalowanie do 128 × 128 px RGB565 (32 KiB). Bufory odpowiedzi JSON i JPEG w PSRAM, limity odpowiednio 96 i 128 KiB.
-- Trwały cache SD: 16 pozycji utworów i 16 pozycji wykonawców; oddzielne klucze, cache negatywny dla nieudanych wyszukiwań. Rozbudowa do 2000 + 500 pozycji jest planowana, nie wdrożona.
+- Trwały cache SD: 16 pozycji utworów i 16 pozycji wykonawców; oddzielne klucze, cache negatywny dla nieudanych wyszukiwań. Na karcie zapisywany jest skompresowany JPEG z nagłówkiem i kluczem identyfikacyjnym, a nie bitmapa RGB565. Po odczycie JPEG jest ponownie dekodowany do 128 × 128 px RGB565. Dane pozostają po wyłączeniu zasilania; ograniczona liczba slotów oznacza możliwość zastępowania starszych wpisów. Rozbudowa do 2000 + 500 pozycji jest planowana, nie wdrożona.
 - TLS Guard ogranicza dodatkowe połączenia HTTPS na podstawie dostępnej pamięci, największych bloków, wieku sesji i zapasu audio. Przy znanym bitrate Artwork wymaga co najmniej 120 ms PCM i 1000 ms łącznego szacowanego zapasu sieciowego i PCM; nie wymaga już sztywnego zapełnienia bufora sieciowego 25%. Przy nieznanym bitrate pozostaje ostrożniejszy próg.
 - Gdy warunki nie są spełnione, wyszukiwanie jest odraczane; poprzednia okładka może pozostać widoczna. Okładka rezerwowa nie musi przedstawiać właściwego wydania utworu.
 
-### Diagnostyka ekranowa V0.2c UI DIAG FIX
+### Diagnostyka ekranowa V0.2e TEST
 
-Cztery wiersze diagnostyczne (wartości poglądowe):
+Cztery istniejące wiersze diagnostyczne (wartości poglądowe; kolejność pól zgodna z funkcjami diagnostycznymi):
 
 ```text
 URL: https://example.org/stream
 BUF 244/512K 47% | HTTP 200 | R:0 | P:0 | PCM:0
-MIN/SR 8%/45% | RX 319k | PCM BUF 499 ms
-SESJA 00:02:01 | AUDIO 00:02:01
+MIN/SR: 9/9% | RX: 192 kb/s | PCM: 496 ms | MIN: 420 ms | PRE: 10% | SUM: 2.71s
+SESJA: 00:04:32 | ART: 8/10 T:5 A:1 SD:2 E:0 | PL 100% 2.8s | AVG: 4.2s
 ```
 
-Długie URL: początek nieruchomy przez 2 s, przewijanie 25 px/s, pauza końcowa 3 s i powrót na początek. Pogoda i kalendarz przesunięte niżej o 24 px; suwak głośności bez zmian. R oznacza ponowne połączenia, P ponowne buforowania, PCM wykryte przerwy dostarczania próbek (wskaźnik programowy, nie bezpośredni pomiar DAC). RX to szybkość odbioru danych, PCM BUF to czasowy zapas zdekodowanego audio.
+V0.2d zastępuje ekranowy czas AUDIO diagnostyką Artwork; czas audio nadal występuje w logu UART. V0.2e rozbudowuje wyłącznie wiersz MIN/SR. Oba wiersze używają Montserrat 16, kolorowania LVGL i pomiaru szerokości glifów; w razie potrzeby skracane są odstępy, jednostki i statusy. Fizyczne dopasowanie V0.2e do LCD pozostaje do potwierdzenia. Pozostałe elementy GUI, pozycje, pogoda, kalendarz i suwak głośności bez zmian. Długie URL: początek nieruchomy 2 s, przewijanie 25 px/s, pauza końcowa 3 s i powrót na początek.
+
+| Pole | Znaczenie |
+| --- | --- |
+| BUF | Aktualne zapełnienie sieciowego bufora 512 KiB |
+| HTTP | Kod odpowiedzi serwera |
+| R | Ponowne połączenia |
+| P | Ponowne buforowania |
+| PCM (licznik w wierszu BUF) | Wykryte przerwy dostarczania próbek; wskaźnik programowy, nie pomiar DAC |
+| MIN/SR | Minimalne i średnie zapełnienie bufora sieciowego; wartości kolorowane niezależnie |
+| RX | Zmierzona szybkość odbioru danych, nie bitrate kodeka |
+| PCM (ms) | Aktualny zapas zdekodowanego audio |
+| MIN (ms) | Minimalny raportowany zapas PCM |
+| PRE | Rzeczywisty aktualny próg prebuffer silnika, w procentach |
+| SUM | Szacowany łączny zapas audio w buforze sieciowym i PCM |
+
+`SUM_ms = buffer_bytes × 8000 / bitrate_bps + PCM_ms`, przy czym we wzorze bitrate w bit/s; równoważnie `buffer_bytes × 8 / bitrate_kbps + PCM_ms`. Kod wybiera większą z wartości bitrate zmierzonego i deklarowanego ICY, a nie RX. Dla 52 KiB i 192 kb/s oraz 496 ms PCM wynik wynosi około 2,71 s. Dla VBR jest to oszacowanie, bez dodatkowego zapasu DMA. Brak danych oznacza `--` w neutralnym kolorze `#A0B4C5`.
+
+#### Dynamiczne kolory buforów (V0.2e)
+
+| Pole | Zakres | Kolor HEX |
+| --- | --- | --- |
+| MIN/SR | ≥50% | `#9CFF29` |
+| MIN/SR | 25–49% | `#FFD700` |
+| MIN/SR | 10–24% | `#FFA600` |
+| MIN/SR | <10% | `#FF5050` |
+| RX | Dostępny pomiar | `#00FFFF` |
+| PCM / MIN | ≥400 ms | `#00FF7B` |
+| PCM / MIN | 250–399 ms | `#9CFF29` |
+| PCM / MIN | 120–249 ms | `#FFD700` |
+| PCM / MIN | 50–119 ms | `#FFA600` |
+| PCM / MIN | <50 ms | `#FF5050` |
+| PRE (stratne) | 10 / 15 / 25 / 50% | `#00FF7B` / `#FFD700` / `#FFA600` / `#FF5050` |
+| PRE (FLAC) | 25 / 35 / 50% | `#00FF7B` / `#FFA600` / `#FF5050` |
+| SUM | ≥2 s | `#FF69B4` |
+| SUM | 1–<2 s | `#FFD700` |
+| SUM | <1 s | `#FF5050` |
+
+Kolory mają wyłącznie znaczenie diagnostyczne i nie zmieniają progów silnika ani TLS Guard. Czerwone MIN/SR przy stabilnym PCM i R=P=PCM=0 nie oznacza samo w sobie awarii; minimum historyczne nie musi odzwierciedlać aktualnej sytuacji. Przy wysokim próbkowaniu fizyczna pojemność PCM może ograniczać zapas poniżej 500 ms.
+
+#### Liczniki Artwork (V0.2d FIX i V0.2e)
+
+| Pole | Znaczenie | Kolor |
+| --- | --- | --- |
+| SESJA | Czas aktualnej sesji radiowej | `#B0C4DE` |
+| ART | Uzyskane okładki / zgłoszone utwory (T+A+SD / total) | `#FFFFFF` |
+| T | Okładki utworów pobrane z Internetu | `#00FF7B` |
+| A | Okładki rezerwowe wykonawców pobrane z Internetu | `#FFD700` |
+| SD | Okładki odczytane z cache microSD | `#00FFFF` |
+| E | Błędy operacji Artwork; odroczenie Guard nie jest błędem | `#FF5050` |
+| AVG | Średni czas uzyskania okładki internetowej, bez trafień SD | `#FF69B4` |
+
+Liczniki narastają od otwarcia aplikacji, nie zerują się przy zmianie banku lub stacji. Podgląd wykonawcy zastąpiony właściwą okładką nie powinien być liczony podwójnie. Szybka zmiana stacji może przerwać wyszukiwanie, dlatego ART nie jest miarą skuteczności wyłącznie zakończonych operacji.
+
+| Dynamiczny status | Znaczenie | Kolor HEX |
+| --- | --- | --- |
+| WAIT | Oczekiwanie | `#A0B4C5` |
+| SEARCH PL / DE / US | Wyszukiwanie w katalogu iTunes, czas operacji | `#FFA600` |
+| DOWNLOAD | Pobieranie JPEG | `#00BFFF` |
+| DECODE | Dekodowanie obrazu | `#C084FC` |
+| PL 100% 2.8s (przykład) | Dokładne dopasowanie algorytmu, kraj i czas | `#00FF7B` |
+| DE 94% 8.2s (przykład) | Zaakceptowane dopasowanie przybliżone | `#9CFF29` |
+| ARTIST | Okładka rezerwowa wykonawcy | `#FFD700` |
+| SD HIT | Odczyt cache | `#00FFFF` |
+| GUARD RAM / DMA / BUF | Odroczenie ze względu na zasoby | `#FFA600` |
+| GUARD WAIT / BUSY / TLS | Odroczenie z powodu wieku sesji, zajętości lub TLS | `#FFA600` |
+| NOT FOUND | Brak dopasowania | `#FF5050` |
+| HTTP ERR | Błąd komunikacji HTTP/HTTPS | `#FF0000` |
+| ART ERR | Inny błąd Artwork | `#FF5050` |
+
+Punktacja 100% nie gwarantuje zgodności konkretnego wydania albumu. Status może być skrócony, aby zmieścić wszystkie pola. V0.2d FIX poprawia wywołanie LVGL `lv_obj_get_style_text_letter_space(label, LV_PART_MAIN)` zamiast niezgodnego typu `0`.
+
+**Instrukcja szczegółowa:** przygotowano polski dokument `InternetRadio_V02e_Instrukcja_diagnostyki.pdf` (10 stron, 10.12.2026), obejmujący obie kolorowe linie i przykłady interpretacji. Plik PDF można dodać do repozytorium osobno.
 
 ### Pamięć TLS i stabilność SDIO
 
@@ -531,8 +603,8 @@ Od V0.1i usunięto małą kartkę kalendarza i przeznaczono pełną szerokość 
 
 ### Potwierdzone testy i otwarte zagadnienia
 
-- Wcześniejsze testy: Joy Hits Radio, Dance Wave i Roxy Radio – Ogg FLAC, 44,1/48 kHz; ponowny pełny odbiór FLAC w V0.2c pozostaje do wykonania.
-- V0.2c: MP3 do 320 kb/s, AAC do 320 kb/s, Ogg Opus 48 kHz (CRo Wave, Jazz, D-dur, Vltava). Ogg Vorbis wymaga pełnego testu sprzętowego.
+- Wcześniejsze testy: Joy Hits Radio, Dance Wave i Roxy Radio – Ogg FLAC, 44,1/48 kHz; kolejne starty Ogg FLAC potwierdzone w V0.2d FIX.
+- V0.2c: MP3 do 320 kb/s, AAC do 320 kb/s, Ogg Opus 48 kHz (CRo Wave, Jazz, D-dur, Vltava). Ogg Vorbis uruchomiono w V0.2d FIX; testy wielogodzinne pozostają otwarte.
 - W odsłuchu V0.2c użytkownik nie zgłaszał wcześniejszych mikroprzerw przy pobieraniu okładek i otwieraniu listy. Pierwsze utworzenie listy 99 stacji: około 41 ms; ponowne otwarcia około 3–6 ms (czas obsługi kodu, nie całego odświeżenia LCD).
 
 Podsumowanie dwóch oddzielnych logów z 8 grudnia 2026 r. po przeniesieniu TLS do PSRAM:
@@ -551,6 +623,33 @@ Podsumowanie dwóch oddzielnych logów z 8 grudnia 2026 r. po przeniesieniu TLS 
 Przed zmianą TLS odnotowano wolną DMA 9571 B i największy blok 7296 B podczas HTTPS. Powyższe minima pochodzą z różnych sesji, nie identycznego benchmarku. Łącznie 227 operacji HTTPS Artwork i ponad 72 minuty pracy w dwóch testach bez restartów. Nie stanowi to gwarancji stabilności wielogodzinnej ani pomiaru chwilowych minimów między próbkami.
 
 New Clear Radio: powtarzające się opróżnienia bufora, wymaga analizy mechanizmu odzyskiwania. Radio MBOX: jeden niedobór danych, automatyczne wznowienie po ok. 4,94 s i zwiększeniu prebuffer do 15%. Pozostałe problematyczne adresy banku 18 pozostają do aktualizacji przez właściciela banków; HTTP 404, HTML zamiast audio, blokady regionalne oraz HLS nie są dowodem awarii dekodera.
+
+#### Test V0.2d FIX – 10 grudnia 2026 r., bank 1
+
+Wyniki policzone z pełnego logu `InternetRadio_V02d_FIX_2026-12-10_18-04-02.txt` (6627 linii tekstu, w tym puste wiersze i programowanie):
+
+| Parametr | Wynik |
+| --- | ---: |
+| Czas od startu urządzenia | 24 min 17 s |
+| Wybory stacji / różne pozycje | 50 / 48 |
+| Różne pozycje z uruchomionym audio | 39/48 |
+| Starty PCM | 40 (31 MP3, 6 Ogg FLAC, 3 Ogg Vorbis) |
+| Zgłoszone utwory / wyświetlone okładki | 35 / 23 |
+| Dopasowania utworu / wykonawcy / cache SD | 18 / 3 / 2 |
+| Zapisy cache SD | 21 |
+| Operacje HTTPS Artwork | 72 |
+| Odroczenia Guard | 28 (27 wiek sesji, 1 zapas audio) |
+| Najmniejsza raportowana wolna RAM wewnętrzna | 87 219 B |
+| Najmniejsza raportowana wolna DMA | 48 119 B |
+| Najmniejszy raportowany największy blok DMA | 36 864 B |
+| Najmniejsza raportowana wolna PSRAM | 16 748 452 B |
+| Nieplanowane restarty | 0 |
+
+Pomiary pamięci obejmują 403 wpisy. Potwierdzono trafienia cache dla Righeira – Vamos a la Playa i The Beatles – It's All Too Much oraz start Ogg Vorbis m.in. dla THE RAVE ZONE 24h. W 148 z 149 raportów `[STATS]` liczniki R/P/PCM wynosiły 0/0/0 (wliczając raporty startowe); w jednym 0/2/1. The Hit Man Radio (poz. 93) wymaga analizy recovery po dwóch niedoborach danych i jednej wykrytej przerwie PCM. Nie zmieniano silnika z tego powodu. Dziewięć pozycji nie rozpoczęło audio: 56, 60, 65, 71, 73, 89, 90, 91, 97. Problemy z adresami należy weryfikować niezależnie; banków nie zmieniano.
+
+Przykład niedoskonałości Artwork: skrócony tytuł `Mental As Anything - If You Leave Me` został odrzucony wobec pełnego tytułu `If You Leave Me Can I Come Too?`, a następnie użyto okładki wykonawcy. Filtrowanie sloganów, normalizacja wersji, aliasy i skrócone tytuły pozostają zadaniami rozwojowymi. Log potwierdza działanie pobierania i cache, ale nie zawiera bezpośredniego odczytu kolorów i nowych liczników LCD.
+
+V0.2e przygotowano po tym teście. Nie ma jeszcze logu pełnej kompilacji i pracy sprzętowej V0.2e; dotychczasowe wyniki dotyczą V0.2d FIX i wcześniejszych wersji.
 
 ## Struktura komponentów
 
@@ -639,7 +738,7 @@ W stosunku do wcześniejszego układu projektu powiększono partycję FACTORY z 
 | factory | `0x200000` | 10 MiB |
 | storage | `0xC00000` | 6 MiB |
 
-Tablica partycji w tej kompilacji znajduje się pod `0x9000`. Dla porównania firmware V0.3 zajmował `0x836700` B (około 8,21 MiB), a V0.5b `0x8379C0` B. W V0.5b pozostawało `0x1C8640` B (około 18% partycji). Ostatnia udokumentowana udana kompilacja z SD Audio Player i zmianą FATFS: `0x84C3F0` B (8,30 MiB); wolne `0x1B3C10` B (1,70 MiB, 17%). Jest to pomiar historyczny. Log z 8 grudnia 2026 r. dla V0.2c: `0x8A7EA0` B (9 076 384 B, ok. 8,66 MiB), wolne `0x158160` B (ok. 1,34 MiB, 13%). Aktualny rozmiar należy kontrolować po każdej kompilacji. SPIFFS w tym logu: 5 678 875 / 5 775 761 B (98,3% wykorzystania).
+Tablica partycji w tej kompilacji znajduje się pod `0x9000`. Dla porównania firmware V0.3 zajmował `0x836700` B (około 8,21 MiB), a V0.5b `0x8379C0` B. W V0.5b pozostawało `0x1C8640` B (około 18% partycji). Ostatnia udokumentowana udana kompilacja z SD Audio Player i zmianą FATFS: `0x84C3F0` B (8,30 MiB); wolne `0x1B3C10` B (1,70 MiB, 17%). Jest to pomiar historyczny. Log z 8 grudnia 2026 r. dla V0.2c: `0x8A7EA0` B (9 076 384 B, ok. 8,66 MiB), wolne `0x158160` B (ok. 1,34 MiB, 13%). Log z 10 grudnia dla V0.2d FIX: `0x8A9350` (9 081 680 B), wolne `0x156CB0` (13%); wzrost o 5296 B względem V0.2c. Rozmiar V0.2e nie jest jeszcze potwierdzony. Aktualny rozmiar należy kontrolować po każdej kompilacji. SPIFFS w tym logu: 5 678 875 / 5 775 761 B (98,3% wykorzystania).
 
 > [!WARNING]
 > Powyższy układ dotyczy zmodyfikowanego projektu, a nie wszystkich wersji fabrycznego firmware. Przed pierwszą instalacją należy wykonać kopię pełnej pamięci Flash i zweryfikować układ partycji. Samo `app-flash` nie przenosi STORAGE ani nie aktualizuje tablicy partycji.
@@ -653,7 +752,7 @@ Tablica partycji w tej kompilacji znajduje się pod `0x9000`. Dla porównania fi
 - Docelowy układ `esp32p4`, właściwa konfiguracja BSP dla `esp32_p4_wifi6_touch_lcd_7b`.
 - Komponent OpenFM w `components/OpenFM` oraz zależność `espressif/esp_audio_codec` w wersji `2.6.2` w `main/idf_component.yml` oraz zgodna wersja w `components/XiaozhiApp/idf_component.yml`. Zachowaj `dependencies.lock`.
 - Komponent `components/SDAudioPlayer` obok OpenFM, włączona obsługa LFN/UTF-8 w FATFS oraz odpowiednie dekodery plikowe. Komplet aktualnego komponentu SD V0.1f wraz z silnikiem i katalogiem z wcześniejszych rewizji.
-- Komplet `components/InternetRadio` z poprawkami do V0.2c UI DIAG FIX, w tym Artwork, Ogg probe i PCM policy. Zachowaj konfigurację TLS PSRAM z powyższej sekcji oraz włączone dekodery Opus, Vorbis i Ogg simple decoder. Zachowaj wszystkie nagłówki ikon i istniejące zależności. Archiwa poprawek są przyrostowe, nie stanowią samodzielnego projektu.
+- Komplet `components/InternetRadio` z poprawkami do V0.2d FIX i V0.2e TEST, w tym Artwork, Ogg probe i PCM policy. Zachowaj konfigurację TLS PSRAM z powyższej sekcji oraz włączone dekodery Opus, Vorbis i Ogg simple decoder. Zachowaj wszystkie nagłówki ikon i istniejące zależności. Archiwa poprawek są przyrostowe, nie stanowią samodzielnego projektu.
 - Włączona obsługa dekodera TS i AAC w konfiguracji ESP Audio Codec; zachowane ustawienia fabrycznego BSP.
 - Partycja aplikacji wystarczająca dla aktualnego firmware.
 - Aktualny `board_codec.c` z obsługą głośności systemowej z etapu V0.6 oraz `CMakeLists.txt` komponentu OpenFM z etapu V0.6g (m.in. zależności `esp_driver_pcnt`, `esp_timer`, `esp_driver_gpio`, `esp_http_client`, `json`, `mbedtls`).
@@ -696,8 +795,30 @@ Zapis monitoringu z datą i godziną rozpoczęcia:
 
 ```powershell
 New-Item -ItemType Directory -Force -Path ".\LOGS" | Out-Null
-idf.py -p COM4 monitor 2>&1 | Tee-Object -FilePath ".\LOGS\InternetRadio_V02c_$(Get-Date -Format 'yyyy-MM-dd_HH-mm-ss').txt"
+idf.py -p COM4 monitor 2>&1 | Tee-Object -FilePath ".\LOGS\InternetRadio_V02e_$(Get-Date -Format 'yyyy-MM-dd_HH-mm-ss').txt"
 ```
+
+### Aktualizacja InternetRadio V0.2e
+
+Archiwa przyrostowe należy stosować kolejno na kompletnej wersji V0.2c UI DIAG FIX z konfiguracją TLS PSRAM:
+
+| Paczka | Pliki do podmiany w `components/InternetRadio` |
+| --- | --- |
+| `InternetRadio_V0.2d_Artwork_Diagnostics_FIX.zip` | InternetRadio.cpp, RadioArtwork.cpp, RadioArtwork.hpp |
+| `InternetRadio_V0.2e_Buffer_Diagnostics_TEST.zip` | InternetRadio.cpp, RadioEngine.cpp, RadioEngine.hpp |
+
+Po rozpakowaniu obu aktualizacji zachowaj pozostałe pliki. W PowerShell w katalogu `brookesia`:
+
+```powershell
+$files = "InternetRadio.cpp", "RadioArtwork.cpp", "RadioArtwork.hpp", "RadioEngine.cpp", "RadioEngine.hpp"
+foreach ($file in $files) {
+    (Get-Item "components\InternetRadio\$file").LastWriteTime = Get-Date
+}
+idf.py build
+idf.py -p COM4 app-flash monitor 2>&1 | Tee-Object -FilePath "InternetRadio_V02e_BufferDiag_$(Get-Date -Format 'yyyy-MM-dd_HH-mm-ss').txt"
+```
+
+Przy samej podmianie tych plików nie jest wymagane `fullclean` ani `reconfigure`. Wgraj firmware dopiero po poprawnym zakończeniu kompilacji.
 
 ### Gdy Ninja nie wykrywa nowych plików
 
@@ -781,8 +902,12 @@ Fabryczny zegar launchera może mieć ustawienie `CST-8` (UTC+8). Dla Polski w f
 - [x] InternetRadio: Ogg probe, Opus/Vorbis w ESP Audio Codec 2.6.2; test Opus.
 - [x] TLS PSRAM i dwa testy bez restartów SDIO.
 - [x] Czterowierszowa diagnostyka, przewijanie URL.
-- [ ] V0.2d: trwały cache 2000 utworów i 500 wykonawców, aliasy, normalizacja wersji i roku, filtrowanie reklam, szybsze okładki rezerwowe i dodatkowe źródło Artwork.
-- [ ] Analiza ponownego buforowania New Clear Radio oraz diagnostyka fragmentacji pamięci.
+- [x] V0.2d FIX: kolorowe liczniki Artwork, dynamiczne statusy i czas AVG; test sprzętowy.
+- [x] V0.2e TEST: rozszerzona kolorowa diagnostyka buforów, PRE i SUM – kod przygotowany.
+- [ ] Odbiór sprzętowy V0.2e, czytelność całego wiersza i poprawność wartości PRE/SUM.
+- [ ] Trwały cache 2000 utworów i 500 wykonawców, raport liczników UART, szybszy cache SD.
+- [ ] Aliasy, normalizacja wersji i roku, filtrowanie reklam, skrócone tytuły, szybsze okładki rezerwowe i dodatkowe źródło Artwork.
+- [ ] Analiza ponownego buforowania New Clear Radio i The Hit Man Radio oraz diagnostyka fragmentacji pamięci.
 - [ ] Wielogodzinne testy, FLAC/Vorbis/OpusTags, utrata Wi-Fi, regresja OpenFM i SD Audio Player po aktualizacji kodeka i TLS.
 - [ ] InternetRadio: osobny etap obsługi HLS; ewentualny tryb lokalnych banków i synchronizacji SD.
 - [ ] Fonty LVGL z polskimi znakami.
@@ -844,7 +969,9 @@ Fabryczny zegar launchera może mieć ustawienie `CST-8` (UTC+8). Dla Polski w f
 | V0.2c | Niezależny PCM 256 KiB, zadanie I²S, DMA 8 × 256, lista 15 wierszy, czasowy TLS Guard |
 | V0.2c UI DIAG FIX | Cztery wiersze diagnostyczne, przesunięcie pogody i kalendarza |
 | V0.2c TLS PSRAM | Globalna zmiana alokacji mbedTLS; 227 operacji HTTPS Artwork w dwóch logach bez restartów |
-| V0.2d | Plan: Advanced Artwork i dalsza diagnostyka; niewdrożona |
+| V0.2d | Artwork Diagnostics TEST: kolorowe liczniki ART/T/A/SD/E, statusy i AVG zamiast czasu AUDIO |
+| V0.2d FIX | Poprawka typu LVGL `LV_PART_MAIN`; udana kompilacja, flash i test banku 1 (10.12.2026) |
+| V0.2e | Buffer Diagnostics TEST: kolorowy MIN/SR, RX, PCM, MIN, PRE i SUM; bez zmian algorytmu audio; odbiór sprzętowy oczekuje |
 
 ## Źródła i komponenty zewnętrzne
 
