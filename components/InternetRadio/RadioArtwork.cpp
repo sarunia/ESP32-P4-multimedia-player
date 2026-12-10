@@ -61,6 +61,41 @@ uint64_t preview_generation=0,preview_shown=0;
 int64_t retry_at=0;
 unsigned failures=0;
 bool guard_retry=false;
+Diagnostics diag;
+enum class CoverKind : uint8_t { None, Track, Artist, SD };
+CoverKind counted=CoverKind::None, ready_kind=CoverKind::None;
+uint64_t internet_ms_sum=0;
+uint32_t internet_count=0;
+int64_t track_started=0;
+uint32_t preview_ms=0;
+uint32_t elapsed_ms(){return track_started?static_cast<uint32_t>(std::min<int64_t>((esp_timer_get_time()-track_started)/1000,UINT32_MAX)):0;}
+void phase(uint64_t id,Phase value,const char* country=nullptr){
+    std::lock_guard<std::mutex> g(mutex);
+    if(!enabled||generation!=id)return;
+    diag.phase=value;
+    if(country){diag.country[0]=country[0];diag.country[1]=country[1];diag.country[2]=0;}
+}
+Phase guard_phase(const char* reason){
+    if(strstr(reason,"DMA"))return Phase::GuardDma;
+    if(strstr(reason,"internal"))return Phase::GuardRam;
+    if(strstr(reason,"reserve")||strstr(reason,"buffer"))return Phase::GuardBuf;
+    if(strstr(reason,"busy"))return Phase::GuardBusy;
+    if(strstr(reason,"hardware AES"))return Phase::GuardTls;
+    return Phase::GuardWait;
+}
+// Caller holds mutex. Count a displayed track only once, replacing an SD preview
+// with the final Internet result if one arrives for the same generation.
+void count_display(CoverKind kind){
+    if(kind==CoverKind::None||kind==counted)return;
+    if(counted==CoverKind::SD && diag.sd) --diag.sd;
+    if(kind==CoverKind::SD)++diag.sd;
+    else if(kind==CoverKind::Track||kind==CoverKind::Artist){
+        if(kind==CoverKind::Track)++diag.tracks;else ++diag.artists;
+        internet_ms_sum+=diag.last_ms;++internet_count;
+        diag.average_ms=static_cast<uint32_t>(internet_ms_sum/internet_count);
+    }
+    counted=kind;
+}
 constexpr size_t WORKER_STACK=10*1024;
 constexpr size_t WORKER_RESERVE=WORKER_STACK+352;
 constexpr int64_t RETRY_MAX_US=60000000;
@@ -384,6 +419,7 @@ Body get(const std::string& url,size_t limit,uint64_t id,bool& deferred){
     if(reason){
         deferred=valid(id);
         guard_delay=retry_delay(reason);
+        phase(id,guard_phase(reason));
         ESP_LOGI(TAG,"[ARTWORK GUARD] BLOCK: %s (%s)",reason,radio_tls_guard::mode());
         reserve_log();memlog("guard blocked");
         return {};
@@ -415,7 +451,7 @@ Body get(const std::string& url,size_t limit,uint64_t id,bool& deferred){
     }else ESP_LOGW(TAG,"[ARTWORK] HTTP open failed: %s",esp_err_to_name(opened));
     esp_http_client_close(h);esp_http_client_cleanup(h);
     memlog("after HTTPS cleanup");
-    if(!ok||!valid(id))return {};
+    if(!ok||!valid(id)){if(!ok)phase(id,Phase::HttpError);return {};}
     body.data.get()[body.size]=0;return body;
 }
 const char* field(cJSON* item,const char* key){auto*p=cJSON_GetObjectItemCaseSensitive(item,key);return cJSON_IsString(p)&&p->valuestring?p->valuestring:"";}
@@ -538,6 +574,7 @@ struct Match {std::string url, fallback;unsigned score=0, fallback_score=0;};
 // Keep the response limit unchanged; process small pages to limit JSON heap usage.
 Result lookup(const char* country,unsigned limit,const std::string& term,const std::string&a,const std::string&t,uint64_t id,Match& match,bool albums=false){
     bool deferred=false;
+    phase(id,Phase::Search,country);
     ESP_LOGI(TAG,"[ARTWORK] SEARCH country=%s limit=%u term=%.160s",country,limit,term.c_str());
     auto body=get(std::string("https://itunes.apple.com/search?entity=")+(albums?"album":"song")+"&media=music&limit="+std::to_string(limit)+"&country="+country+"&term="+encode(term),96*1024,id,deferred);
     if(!body)return deferred?Result::Deferred:Result::Temporary;
@@ -568,11 +605,11 @@ Result lookup(const char* country,unsigned limit,const std::string& term,const s
 struct Negative {std::string key;int64_t expires=0;};
 Negative negatives[16];
 unsigned negative_slot=0;
-struct SearchState { unsigned stage=0; std::string url,fallback; unsigned fallback_score=0; bool cache_checked=false,artist_only=false,artist_cached=false; };
+struct SearchState { unsigned stage=0; std::string url,fallback; unsigned fallback_score=0; bool cache_checked=false,artist_only=false,artist_cached=false; CoverKind kind=CoverKind::None; unsigned score=0; const char* country=""; };
 Result search(const std::string& key,const std::string&a,const std::string&t,uint64_t id,SearchState& state,Pixels& pixels){
     if(!state.cache_checked){
         state.cache_checked=true;
-        if(auto data=read_cache(key)){pixels=decode(data,id);if(pixels){ESP_LOGI(TAG,"[ARTWORK] SD cache hit");return Result::Found;}}
+        if(auto data=read_cache(key)){pixels=decode(data,id);if(pixels){state.kind=CoverKind::SD;ESP_LOGI(TAG,"[ARTWORK] SD cache hit");return Result::Found;}}
         ESP_LOGI(TAG,"[ARTWORK] CACHE MISS");
         // Reuse a known artist cover immediately, even when HTTPS is deferred.
         // Keep exact search pending; the preview has a separate publication path.
@@ -582,7 +619,7 @@ Result search(const std::string& key,const std::string&a,const std::string&t,uin
             if(cover){
                 std::lock_guard<std::mutex>g(mutex);
                 if(enabled&&generation==id){
-                    preview=std::move(cover);preview_generation=id;state.artist_cached=true;
+                    preview=std::move(cover);preview_generation=id;state.artist_cached=true;preview_ms=elapsed_ms();
                     ESP_LOGI(TAG,"[ARTWORK] MATCH ARTIST ONLY (SD preview; exact search pending)");
                 }
             }
@@ -603,7 +640,7 @@ Result search(const std::string& key,const std::string&a,const std::string&t,uin
             Match match;auto r=lookup(country,limit,term,a,t,id,match);
             if(r==Result::Deferred||r==Result::Temporary)return r;
             if(match.fallback_score>state.fallback_score){state.fallback=match.fallback;state.fallback_score=match.fallback_score;}
-            if(r==Result::Found){state.url=match.url;ESP_LOGI(TAG,"[ARTWORK] MATCH ACCEPTED score=%u",match.score);break;}
+            if(r==Result::Found){state.url=match.url;state.score=match.score;state.country=country;ESP_LOGI(TAG,"[ARTWORK] MATCH ACCEPTED score=%u",match.score);break;}
             ++state.stage;
             if(state.stage<4)for(unsigned j=0;j<50&&valid(id);++j)vTaskDelay(pdMS_TO_TICKS(100));
         }
@@ -612,7 +649,7 @@ Result search(const std::string& key,const std::string&a,const std::string&t,uin
             if(state.artist_cached)return Result::Found;
             if(auto cached=read_cache(fallback_key)){
                 pixels=decode(cached,id);
-                if(pixels){ESP_LOGI(TAG,"[ARTWORK] MATCH ARTIST ONLY (SD cache)");return Result::Found;}
+                if(pixels){state.kind=CoverKind::SD;ESP_LOGI(TAG,"[ARTWORK] MATCH ARTIST ONLY (SD cache)");return Result::Found;}
             }
             if(state.fallback.empty()){
                 Match albums;auto r=lookup("PL",20,lead_artist(a),a,t,id,albums,true);
@@ -627,13 +664,16 @@ Result search(const std::string& key,const std::string&a,const std::string&t,uin
             ESP_LOGI(TAG,"[ARTWORK] MATCH ARTIST ONLY");
         }
     }
+    phase(id,Phase::Download);
     bool deferred=false;auto data=get(state.url,JPEG_LIMIT,id,deferred);
     if(!data)return deferred?Result::Deferred:Result::Temporary;
     ESP_LOGI(TAG,"[ARTWORK] Download: %u bytes",unsigned(data.size));
+    phase(id,Phase::Decode);
     pixels=decode(data,id);if(!pixels){state=SearchState{};return Result::Temporary;}
     if (valid(id)) {
         save_cache(state.artist_only?std::string("artist:")+normalized(lead_artist(a)):key, data);
     }
+    state.kind=state.artist_only?CoverKind::Artist:CoverKind::Track;
     return Result::Found;
 }
 // State lives across transient retries, but never across a metadata generation.
@@ -651,12 +691,18 @@ void task(void*){
             guard_retry=(result==Result::Deferred);
             if(result==Result::Found||result==Result::Missing){
                 ready=std::move(p);completed=id;failures=0;
+                ready_kind=search_state.kind;
+                diag.last_ms=elapsed_ms();diag.score=search_state.score;
+                if(ready_kind==CoverKind::Track){diag.phase=Phase::Track;diag.country[0]=search_state.country[0];diag.country[1]=search_state.country[1];diag.country[2]=0;}
+                else if(ready_kind==CoverKind::Artist)diag.phase=Phase::Artist;
+                else if(ready_kind==CoverKind::SD||search_state.artist_cached){diag.phase=Phase::Cache;if(!ready&&search_state.artist_cached)diag.last_ms=preview_ms;}
+                else diag.phase=Phase::Missing;
                 if(!ready){
                     if(search_state.artist_cached)ESP_LOGI(TAG,"[ARTWORK] Artist cache retained; exact cover unavailable");
                     else ESP_LOGI(TAG,"[ARTWORK] Fallback icon (all catalogs searched)");
                 }
             }
-            else {unsigned delay=guard_delay;if(result==Result::Temporary){++failures;delay=failures==1?5:failures==2?15:failures==3?30:60;}
+            else {unsigned delay=guard_delay;if(result==Result::Temporary){++diag.errors;if(diag.phase!=Phase::HttpError)diag.phase=Phase::Error;++failures;delay=failures==1?5:failures==2?15:failures==3?30:60;}
                 retry_at=esp_timer_get_time()+std::min<int64_t>(int64_t(delay)*1000000,RETRY_MAX_US);
                 ESP_LOGI(TAG,"[ARTWORK] %s; retry in %u s; retaining previous cover",result==Result::Deferred?"TLS deferred":"Temporary failure",delay);
             }
@@ -665,23 +711,29 @@ void task(void*){
     vTaskDelete(nullptr);
 }
 }
+Diagnostics diagnostics(){std::lock_guard<std::mutex>g(mutex);auto d=diag;
+    switch(d.phase){case Phase::Wait:case Phase::Search:case Phase::Download:case Phase::Decode:
+        d.last_ms=elapsed_ms();break;default:break;}
+    return d;
+}
+void reset_diagnostics(){stop();std::lock_guard<std::mutex>g(mutex);diag=Diagnostics{};counted=ready_kind=CoverKind::None;internet_ms_sum=0;internet_count=0;track_started=0;preview_ms=0;}
 void request(const std::string&a,const std::string&t){
     const auto low=lower_ascii(t);
     if(trim(a).empty()||trim(t).empty()||a=="-"||t=="-"||a.size()>256||t.size()>256||low.find("du h\xC3\xB6rst ")==0||low.find("you are listening to ")==0){
         // Clear obsolete artwork for station announcements, and cancel stale work.
-        std::lock_guard<std::mutex>g(mutex);if(enabled){enabled=false;wanted.clear();ready.reset();preview.reset();preview_generation=0;preview_shown=0;++generation;completed=generation;}return;
+        std::lock_guard<std::mutex>g(mutex);if(enabled){diag.phase=Phase::Idle;enabled=false;wanted.clear();ready.reset();preview.reset();preview_generation=0;preview_shown=0;++generation;completed=generation;}return;
     }
     const std::string key=a+"\n"+t;
     std::lock_guard<std::mutex>g(mutex);
-    if(!enabled||key!=wanted){enabled=true;wanted=key;artist=a;title=t;++generation;ready.reset();preview.reset();preview_generation=0;preview_shown=0;retry_at=esp_timer_get_time()+1500000;failures=0;guard_retry=false;ESP_LOGI(TAG,"[ARTWORK] NEW TRACK: %.120s - %.120s",a.c_str(),t.c_str());}
+    if(!enabled||key!=wanted){enabled=true;wanted=key;artist=a;title=t;++generation;++diag.total;diag.phase=Phase::Wait;diag.last_ms=0;diag.score=0;diag.country[0]=0;counted=ready_kind=CoverKind::None;track_started=esp_timer_get_time();preview_ms=0;ready.reset();preview.reset();preview_generation=0;preview_shown=0;retry_at=track_started+1500000;failures=0;guard_retry=false;ESP_LOGI(TAG,"[ARTWORK] NEW TRACK: %.120s - %.120s",a.c_str(),t.c_str());}
     if(!worker_active&&completed!=generation&&esp_timer_get_time()>=retry_at){
         if(guard_retry){
             const char* reason=radio_tls_guard::blocked(true,WORKER_RESERVE);
-            if(reason){ESP_LOGI(TAG,"[ARTWORK GUARD] preflight BLOCK: %s (includes worker reserve %u B)",reason,(unsigned)WORKER_RESERVE);reserve_log();memlog("preflight");retry_at=esp_timer_get_time()+int64_t(retry_delay(reason))*1000000;return;}
+            if(reason){diag.phase=guard_phase(reason);ESP_LOGI(TAG,"[ARTWORK GUARD] preflight BLOCK: %s (includes worker reserve %u B)",reason,(unsigned)WORKER_RESERVE);reserve_log();memlog("preflight");retry_at=esp_timer_get_time()+int64_t(retry_delay(reason))*1000000;return;}
         }
-        worker_active=true;if(xTaskCreate(task,"radio_artwork",WORKER_STACK,nullptr,2,nullptr)!=pdPASS){worker_active=false;retry_at=esp_timer_get_time()+10000000;ESP_LOGW(TAG,"[ARTWORK] Task creation failed; retry in 10 s");}}
+        worker_active=true;if(xTaskCreate(task,"radio_artwork",WORKER_STACK,nullptr,2,nullptr)!=pdPASS){worker_active=false;++diag.errors;diag.phase=Phase::Error;retry_at=esp_timer_get_time()+10000000;ESP_LOGW(TAG,"[ARTWORK] Task creation failed; retry in 10 s");}}
 }
-void stop(){std::lock_guard<std::mutex>g(mutex);enabled=false;wanted.clear();artist.clear();title.clear();ready.reset();preview.reset();preview_generation=0;preview_shown=0;++generation;completed=generation;retry_at=0;failures=0;}
+void stop(){std::lock_guard<std::mutex>g(mutex);diag.phase=Phase::Idle;enabled=false;wanted.clear();artist.clear();title.clear();ready.reset();preview.reset();preview_generation=0;preview_shown=0;++generation;completed=generation;retry_at=0;failures=0;}
 
 int poll(uint16_t*pixels){
     Pixels p;bool is_preview=false;
@@ -689,13 +741,13 @@ int poll(uint16_t*pixels){
         std::lock_guard<std::mutex>g(mutex);
         if(completed==generation&&shown!=generation){
             shown=generation;
-            if(ready){p=std::move(ready);preview.reset();}
+            if(ready){p=std::move(ready);preview.reset();diag.last_ms=elapsed_ms();count_display(ready_kind); }
             else if(preview_generation==generation){
-                if(preview){p=std::move(preview);preview_shown=generation;is_preview=true;}
+                if(preview){p=std::move(preview);preview_shown=generation;is_preview=true;preview_ms=elapsed_ms();if(diag.phase==Phase::Cache)diag.last_ms=preview_ms;count_display(CoverKind::SD);}
                 else if(preview_shown==generation)return 0; // keep the already displayed artist cover
             }
         }else if(preview_generation==generation&&preview&&preview_shown!=generation){
-            p=std::move(preview);preview_shown=generation;is_preview=true;
+            p=std::move(preview);preview_shown=generation;is_preview=true;preview_ms=elapsed_ms();if(diag.phase==Phase::Cache)diag.last_ms=preview_ms;count_display(CoverKind::SD);
         }else return 0;
     }
     if(!p)return -1;

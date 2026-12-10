@@ -11,7 +11,8 @@ struct Info {std::string artist,title,format,status="Gotowy";uint32_t rate=0,bit
     uint32_t declared_bitrate=0;
     uint32_t pcm_buffer_bytes=0,pcm_buffer_capacity=0,pcm_buffer_ms=0;
     uint32_t pcm_buffer_min_ms=0,pcm_buffer_avg_ms=0;
-    bool pcm_output_ready=false;
+    bool pcm_output_ready=false, pcm_stats_valid=false;
+    uint32_t prebuffer_percent=0, prebuffer_initial_percent=0;
     int http_status=0;
     uint32_t network_kbps=0, session_seconds=0, audio_seconds=0;
     bool network_sample_valid=false;

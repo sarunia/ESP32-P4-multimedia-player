@@ -1,6 +1,7 @@
 #include "InternetRadio.hpp"
 #include "esp_timer.h"
 #include "RadioEngine.hpp"
+#include "RadioPcmPolicy.hpp"
 #include "RadioArtwork.hpp"
 #include "OpenFmEngine.hpp"
 #include "RadioServices.hpp"
@@ -29,6 +30,152 @@ namespace esp_brookesia::apps {
 namespace { lv_obj_t *art_canvas=nullptr,*art_fallback=nullptr; uint16_t* art_pixels=nullptr;
 void refresh_artwork(){if(!art_canvas||!art_fallback||!art_pixels)return;int r=radio_artwork::poll(art_pixels);if(r>0){lv_obj_add_flag(art_fallback,LV_OBJ_FLAG_HIDDEN);lv_obj_clear_flag(art_canvas,LV_OBJ_FLAG_HIDDEN);lv_obj_invalidate(art_canvas);}else if(r<0){lv_obj_add_flag(art_canvas,LV_OBJ_FLAG_HIDDEN);lv_obj_clear_flag(art_fallback,LV_OBJ_FLAG_HIDDEN);}} }
 
+namespace {
+// Single existing diagnostic row. ASCII labels make width checking deterministic.
+std::string artwork_seconds(uint32_t ms){
+    char b[24];
+    if(ms<1000)snprintf(b,sizeof(b),"%u.%02us",(unsigned)(ms/1000),(unsigned)(ms%1000/10));
+    else snprintf(b,sizeof(b),"%u.%us",(unsigned)(ms/1000),(unsigned)(ms%1000/100));
+    return b;
+}
+std::string artwork_count(uint32_t n,bool compact){
+    if(!compact||n<1000)return std::to_string(n);
+    if(n<1000000)return std::to_string(n/1000)+"k";
+    return std::to_string(n/1000000)+"M";
+}
+void update_artwork_line(lv_obj_t* label,const std::string& session){
+    if(!label)return;
+    const auto d=radio_artwork::diagnostics();
+    using radio_artwork::Phase;
+    const char* color="A0B4C5";
+    std::string status,short_status;
+    const auto elapsed=artwork_seconds(d.last_ms);
+    switch(d.phase){
+    case Phase::Idle:status="--";break;
+    case Phase::Wait:status="WAIT "+elapsed;break;
+    case Phase::Search:color="FFA600";status=std::string("SEARCH ")+d.country+" "+elapsed;short_status=std::string(d.country)+"? "+elapsed;break;
+    case Phase::Download:color="00BFFF";status="DOWNLOAD";short_status="DL";break;
+    case Phase::Decode:color="C084FC";status="DECODE";break;
+    case Phase::Track:color=d.score==100?"00FF7B":"9CFF29";status=std::string(d.country)+" "+std::to_string(d.score)+"% "+elapsed;break;
+    case Phase::Artist:color="FFD700";status="ARTIST "+elapsed;short_status="A "+elapsed;break;
+    case Phase::Cache:color="00FFFF";status="SD HIT "+elapsed;short_status="SD "+elapsed;break;
+    case Phase::Missing:color="FF5050";status="NOT FOUND";short_status="NONE";break;
+    case Phase::GuardRam:color="FFA600";status="GUARD RAM";short_status="G RAM";break;
+    case Phase::GuardDma:color="FFA600";status="GUARD DMA";short_status="G DMA";break;
+    case Phase::GuardBuf:color="FFA600";status="GUARD BUF";short_status="G BUF";break;
+    case Phase::GuardWait:color="FFA600";status="GUARD WAIT";short_status="G WAIT";break;
+    case Phase::GuardBusy:color="FFA600";status="GUARD BUSY";short_status="G BUSY";break;
+    case Phase::GuardTls:color="FFA600";status="GUARD TLS";short_status="G TLS";break;
+    case Phase::HttpError:color="FF0000";status="HTTP ERR";break;
+    case Phase::Error:color="FF5050";status="ART ERR";break;
+    }
+    if(short_status.empty())short_status=status;
+    const bool have_avg=d.tracks||d.artists;
+    const auto avg=have_avg?artwork_seconds(d.average_ms):std::string("--");
+    // Use actual LVGL font metrics, not fixed character counts. Recolor tags
+    // do not occupy pixels. Only abbreviate this row if the full form won't fit.
+    std::string plain,marked;
+    auto add=[&](const std::string& text,const char* hex=nullptr){
+        plain+=text;
+        if(hex){marked+='#';marked+=hex;marked+=' ';marked+=text;marked+='#';}
+        else marked+=text;
+    };
+    const auto width=lv_obj_get_content_width(label);
+    const auto spacing=lv_obj_get_style_text_letter_space(label,LV_PART_MAIN);
+    for(unsigned mode=0;mode<4;++mode){
+        plain.clear();marked.clear();
+        const bool compact=mode>=2;
+        const auto n=[&](uint32_t x){return artwork_count(x,compact);};
+        const char* sep=mode==0?" | ":"|";
+        add((mode==0?"SESJA: ":mode==1?"SESJA ":"S:")+session);
+        add(sep);
+        add((mode==0?"ART: ":"ART:")+n(d.tracks+d.artists+d.sd)+"/"+n(d.total),"FFFFFF");
+        add(" ");add("T:"+n(d.tracks),"00FF7B");
+        add(" ");add("A:"+n(d.artists),"FFD700");
+        add(" ");add("SD:"+n(d.sd),"00FFFF");
+        add(" ");add("E:"+n(d.errors),"FF5050");
+        add(sep);add(mode>=2?short_status:status,color);
+        add(sep);add((mode==0?"AVG: ":"AVG:")+avg,"FF69B4");
+        int32_t pixels=0;
+        for(size_t j=0;j<plain.size();++j){
+            const auto glyph=lv_font_get_glyph_width(&lv_font_montserrat_16,static_cast<uint8_t>(plain[j]),j+1<plain.size()?static_cast<uint8_t>(plain[j+1]):0);
+            if(glyph>0)pixels+=glyph+spacing;
+        }
+        if(pixels>0)pixels-=spacing;
+        if(width<=0||pixels<=width)break;
+        if(mode==2){ // Last pass retains every field, using compact labels.
+            if(d.phase==Phase::Search)short_status=std::string(d.country)+"?";
+            else if(d.phase==Phase::Track)short_status=std::string(d.country)+std::to_string(d.score)+"% "+elapsed;
+        }
+    }
+    if(marked!=lv_label_get_text(label))lv_label_set_text(label,marked.c_str());
+}
+// Only the existing MIN/SR row; no changes to buffering or TLS policy.
+constexpr const char* diag_neutral="A0B4C5";
+const char* diag_pcm_color(uint32_t ms){
+    return ms>=400?"00FF7B":ms>=250?"9CFF29":ms>=120?"FFD700":ms>=50?"FFA600":"FF5050";
+}
+const char* diag_net_color(uint32_t percent){
+    return percent>=50?"9CFF29":percent>=25?"FFD700":percent>=10?"FFA600":"FF5050";
+}
+const char* diag_pre_color(uint32_t initial,uint32_t target){
+    if(!initial||!target)return diag_neutral;
+    if(target==initial)return "00FF7B";
+    if(target>=50)return "FF5050";
+    return initial==10&&target==15?"FFD700":"FFA600";
+}
+const char* diag_sum_color(uint32_t ms){return ms>=2000?"FF69B4":ms>=1000?"FFD700":"FF5050";}
+void update_buffer_line(lv_obj_t* label,const radio_engine::Info& i){
+    if(!label)return;
+    const bool pcm_valid=i.pcm_output_ready&&i.rate&&i.pcm_buffer_capacity;
+    const bool min_valid=pcm_valid&&i.pcm_stats_valid;
+    const bool pre_valid=i.buffer_capacity&&i.prebuffer_percent;
+    // Same bitrate choice as TLS Guard. RX is throughput, not codec bitrate.
+    const uint32_t bitrate=std::max(i.bitrate,i.declared_bitrate);
+    const bool sum_valid=pcm_valid&&i.buffer_capacity&&bitrate;
+    const uint32_t total=sum_valid?radio_pcm_policy::network_ms(i.buffer_bytes,bitrate)+i.pcm_buffer_ms:0U;
+    const auto number=[](bool valid,uint32_t n){return valid?std::to_string(n):std::string("--");};
+    char sum[24];
+    if(sum_valid)snprintf(sum,sizeof(sum),"%u.%02u",(unsigned)(total/1000),(unsigned)(total%1000/10));
+    else snprintf(sum,sizeof(sum),"--");
+    const auto width=lv_obj_get_content_width(label);
+    const auto spacing=lv_obj_get_style_text_letter_space(label,LV_PART_MAIN);
+    std::string plain,marked;
+    auto add=[&](const std::string& value,const char* hex=nullptr){
+        plain+=value;
+        if(hex){marked+='#';marked+=hex;marked+=' ';marked+=value;marked+='#';}
+        else marked+=value;
+    };
+    for(unsigned mode=0;mode<4;++mode){
+        plain.clear();marked.clear();
+        const char* sep=mode<2?" | ":"|";
+        const char* colon=mode<2?": ":mode==2?":":"";
+        add(std::string("MIN/SR")+colon);
+        add(number(i.buffer_stats_valid,i.buffer_min_percent),i.buffer_stats_valid?diag_net_color(i.buffer_min_percent):diag_neutral);
+        add("/");
+        add(number(i.buffer_stats_valid,i.buffer_avg_percent)+"%",i.buffer_stats_valid?diag_net_color(i.buffer_avg_percent):diag_neutral);
+        add(sep);add(std::string("RX")+colon);
+        add(number(i.network_sample_valid,i.network_kbps)+(mode==0?" kb/s":"k"),i.network_sample_valid?"00FFFF":diag_neutral);
+        add(sep);add(std::string("PCM")+colon);
+        add(number(pcm_valid,i.pcm_buffer_ms)+(mode==0?" ms":"ms"),pcm_valid?diag_pcm_color(i.pcm_buffer_ms):diag_neutral);
+        add(sep);add(std::string("MIN")+colon);
+        add(number(min_valid,i.pcm_buffer_min_ms)+(mode==0?" ms":"ms"),min_valid?diag_pcm_color(i.pcm_buffer_min_ms):diag_neutral);
+        add(sep);add(std::string("PRE")+colon);
+        add(number(pre_valid,i.prebuffer_percent)+"%",pre_valid?diag_pre_color(i.prebuffer_initial_percent,i.prebuffer_percent):diag_neutral);
+        add(sep);add(std::string("SUM")+colon);
+        add(std::string(sum)+"s",sum_valid?diag_sum_color(total):diag_neutral);
+        int32_t pixels=0;
+        for(size_t j=0;j<plain.size();++j){
+            const auto glyph=lv_font_get_glyph_width(&lv_font_montserrat_16,static_cast<uint8_t>(plain[j]),j+1<plain.size()?static_cast<uint8_t>(plain[j+1]):0);
+            if(glyph>0)pixels+=glyph+spacing;
+        }
+        if(pixels>0)pixels-=spacing;
+        if(width<=0||pixels<=width)break;
+    }
+    if(marked!=lv_label_get_text(label))lv_label_set_text(label,marked.c_str());
+}
+}
+
 InternetRadio *InternetRadio::_instance = nullptr;
 
 InternetRadio *InternetRadio::requestInstance(bool use_status_bar, bool use_navigation_bar)
@@ -50,6 +197,7 @@ bool InternetRadio::pause() { _pending=false; _paused=true; radio_engine::stop()
 bool InternetRadio::resume() { return true; }
 
 bool InternetRadio::run() {
+    radio_artwork::reset_diagnostics();
     _paused=false; _muted=false; _exit_requested=false; _pending=false;  
     _bank=1; _bank_choice=0; _station=0; _bank_generation=0; _highlight=0; _view=View::Info; _number_len=0; _number[0]=0; _clock_last[0]=0;_weather_icon_last.clear();
     radio_engine::mute(false); _stations.clear();
@@ -214,8 +362,12 @@ bool InternetRadio::run() {
     _diag_errors=label(310,"HTTP -- | R:0 | P:0",0xB0C4DE,&lv_font_montserrat_16,true);
     lv_obj_set_width(_diag_errors,lv_pct(55));
     lv_obj_align(_diag_errors,LV_ALIGN_TOP_RIGHT,0,310);
-    _diag_session=label(330,"MIN/SR --/-- | RX -- | PCM BUF -- ms",0xB0C4DE,&lv_font_montserrat_16,true);
-    _diag_times=label(350,"SESJA -- | AUDIO --",0xB0C4DE,&lv_font_montserrat_16,true);
+    _diag_session=label(330,"MIN/SR: --/--% | RX: -- | PCM: -- | MIN: -- | PRE: -- | SUM: --",0xB0C4DE,&lv_font_montserrat_16);
+    lv_label_set_long_mode(_diag_session,LV_LABEL_LONG_CLIP);
+    lv_label_set_recolor(_diag_session,true);
+    _diag_times=label(350,"SESJA: --",0xB0C4DE,&lv_font_montserrat_16);
+    lv_label_set_long_mode(_diag_times,LV_LABEL_LONG_CLIP);
+    lv_label_set_recolor(_diag_times,true);
     label(374,"POGODA - PILA",0x00FFFF,&lv_font_montserrat_16);
     _weather_canvas=lv_canvas_create(_info_view);
     lv_canvas_set_buffer(_weather_canvas,_weather_pixels,48,48,LV_COLOR_FORMAT_RGB565);
@@ -569,8 +721,8 @@ void InternetRadio::highlight(size_t i)
     }
     set_text(_input_label,std::to_string(_highlight+1));
 }
-void InternetRadio::load_bank(int b){radio_artwork::stop();refresh_artwork();_bank_choice=0;_bank=(b-1+radio_services::BANK_COUNT)%radio_services::BANK_COUNT+1;_stations.clear();_station=0;_pending=false;_paused=false;radio_engine::stop();radio_services::request_bank(_bank);set_text(_station_label,"-");set_text(_artist,"-");set_text(_track,"-");refresh_indicators();set_text(_status_label,"Ladowanie banku...");set_text(_diag_url,"URL: --");set_text(_diag_buffer,"BUF: --");set_text(_diag_errors,"HTTP -- | R:0 | P:0");set_text(_diag_session,"MIN/SR --/-- | RX -- | PCM BUF -- ms");set_text(_diag_times,"SESJA -- | AUDIO --");show_view(View::Info);}
-void InternetRadio::start_station(size_t n){if(n>=count())return;radio_artwork::stop();refresh_artwork();_station=n;_pending=true;_paused=false;radio_engine::stop();set_text(_station_label,radio_parse::station_name(_stations[n].name));set_text(_artist,"-");set_text(_track,"-");set_text(_audio_info,"-- kb/s | -- Hz | -- bit");set_text(_status_label,"Laczenie...");set_diag_url("URL: "+_stations[n].url);set_text(_diag_buffer,"BUF: --");set_text(_diag_errors,"HTTP -- | R:0 | P:0");set_text(_diag_session,"MIN/SR --/-- | RX -- | PCM BUF -- ms");set_text(_diag_times,"SESJA -- | AUDIO --");refresh_indicators();set_text(_play_label,LV_SYMBOL_PAUSE);radio_services::save_selection(_bank,n);show_view(View::Info);}
+void InternetRadio::load_bank(int b){radio_artwork::stop();refresh_artwork();_bank_choice=0;_bank=(b-1+radio_services::BANK_COUNT)%radio_services::BANK_COUNT+1;_stations.clear();_station=0;_pending=false;_paused=false;radio_engine::stop();radio_services::request_bank(_bank);set_text(_station_label,"-");set_text(_artist,"-");set_text(_track,"-");refresh_indicators();set_text(_status_label,"Ladowanie banku...");set_text(_diag_url,"URL: --");set_text(_diag_buffer,"BUF: --");set_text(_diag_errors,"HTTP -- | R:0 | P:0");update_buffer_line(_diag_session,radio_engine::Info{});update_artwork_line(_diag_times,"--:--:--");show_view(View::Info);}
+void InternetRadio::start_station(size_t n){if(n>=count())return;radio_artwork::stop();refresh_artwork();_station=n;_pending=true;_paused=false;radio_engine::stop();set_text(_station_label,radio_parse::station_name(_stations[n].name));set_text(_artist,"-");set_text(_track,"-");set_text(_audio_info,"-- kb/s | -- Hz | -- bit");set_text(_status_label,"Laczenie...");set_diag_url("URL: "+_stations[n].url);set_text(_diag_buffer,"BUF: --");set_text(_diag_errors,"HTTP -- | R:0 | P:0");update_buffer_line(_diag_session,radio_engine::Info{});update_artwork_line(_diag_times,"--:--:--");refresh_indicators();set_text(_play_label,LV_SYMBOL_PAUSE);radio_services::save_selection(_bank,n);show_view(View::Info);}
 void InternetRadio::next(int step){if(count())start_station((_station+count()+step)%count());}
 void InternetRadio::show_bank_choice(int bank){
     show_view(View::Info);
@@ -736,16 +888,11 @@ void InternetRadio::status_timer_cb(lv_timer_t*t){auto*s=static_cast<InternetRad
         " | PCM:"+std::to_string(i.pcm_gaps)+" | "+(i.last_error.empty()?std::string("Brak bledow"):i.last_error);
     set_text(s->_diag_errors,diag);
     // RX is a 3-second average of HTTP body bytes, not the codec bitrate.
-    char session_line[192];
     const auto duration=[](uint32_t seconds){
         char t[24];snprintf(t,sizeof(t),"%02u:%02u:%02u",(unsigned)(seconds/3600),(unsigned)(seconds/60%60),(unsigned)(seconds%60));return std::string(t);
     };
-    const std::string rx=i.network_sample_valid?std::to_string(i.network_kbps)+"k":std::string("--");
-    const std::string stats=i.buffer_stats_valid?std::to_string(i.buffer_min_percent)+"%/"+std::to_string(i.buffer_avg_percent)+"%":"--/--";
-    snprintf(session_line,sizeof(session_line),"MIN/SR %s | RX %s | PCM BUF %u ms",stats.c_str(),rx.c_str(),(unsigned)i.pcm_buffer_ms);
-    set_text(s->_diag_session,session_line);
-    snprintf(session_line,sizeof(session_line),"SESJA %s | AUDIO %s",duration(i.session_seconds).c_str(),duration(i.audio_seconds).c_str());
-    set_text(s->_diag_times,session_line);
+    update_buffer_line(s->_diag_session,i);
+    update_artwork_line(s->_diag_times,duration(i.session_seconds));
     set_text(s->_artist,i.artist.empty()?"-":i.artist);set_text(s->_track,i.title.empty()?"-":i.title);if(i.rate){char b[128];const std::string br=i.bitrate?std::to_string(i.bitrate/1000):"--";snprintf(b,sizeof(b),"%s kb/s | %u Hz | %u bit | %s",br.c_str(),(unsigned)i.rate,(unsigned)i.bits,i.format.c_str());set_text(s->_audio_info,b);}set_text(s->_status_label,s->_paused?"Pauza":i.status);set_text(s->_play_label,radio_engine::running()?LV_SYMBOL_PAUSE:LV_SYMBOL_PLAY);}
 void InternetRadio::update_clock()
 {

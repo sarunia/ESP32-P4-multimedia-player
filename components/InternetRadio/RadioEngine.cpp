@@ -503,6 +503,7 @@ const char* session(const std::string& url, bool& stable, unsigned candidate_ski
             const uint32_t value=current.pcm_buffer_ms;
             if(!pcm_samples||value<pcm_min)pcm_min=value;
             pcm_sum+=value;++pcm_samples;
+            current.pcm_stats_valid=true;
             current.pcm_buffer_min_ms=pcm_min;
             current.pcm_buffer_avg_ms=static_cast<uint32_t>(pcm_sum/pcm_samples);
         }
@@ -711,7 +712,7 @@ const char* session(const std::string& url, bool& stable, unsigned candidate_ski
         if(!net.buffer){err="Blad bufora";break;}
         net.http=h;net.interval=headers.interval;net.ogg=ogg;net.simple_ogg=simple_ogg;
         net.received_bytes=net.prefix.size();
-        {std::lock_guard<std::mutex>g(lock);current.format=codec_name;current.icy_name=headers.name;current.icy_description=headers.description;current.bitrate=0;current.declared_bitrate=headers.bitrate;current.buffer_capacity=BUFFER-1;live_net_queue=net.buffer;}
+        {std::lock_guard<std::mutex>g(lock);current.format=codec_name;current.icy_name=headers.name;current.icy_description=headers.description;current.bitrate=0;current.declared_bitrate=headers.bitrate;current.buffer_capacity=BUFFER-1;current.prebuffer_percent=target_percent();current.prebuffer_initial_percent=(flac&&!simple_ogg)?flac_targets[0]:lossy_targets[0];live_net_queue=net.buffer;}
         session_start=speed_sample=esp_timer_get_time();
         if(xTaskCreate(network_task,"inet_radio_net",12288,&net,4,nullptr)!=pdPASS){err="Blad zadania sieci";break;}
         net_started=true;
@@ -792,9 +793,9 @@ const char* session(const std::string& url, bool& stable, unsigned candidate_ski
                     continue;
                 }
                 if(first_pcm){
-                    {std::lock_guard<std::mutex>g(lock);++current.buffer_empty_events;}
                     const unsigned old=target_percent();
                     if(underruns<3)++underruns;
+                    {std::lock_guard<std::mutex>g(lock);++current.buffer_empty_events;current.prebuffer_percent=target_percent();}
                     ESP_LOGW(TAG,"[PREBUFFER ADAPTIVE] network buffer empty: %u%% -> %u%% (%u B)",old,target_percent(),(unsigned)target_bytes());
                 }
                 sample_buffer();
@@ -878,7 +879,7 @@ const char* session(const std::string& url, bool& stable, unsigned candidate_ski
     if(h){esp_http_client_close(h);esp_http_client_cleanup(h);}
     {std::lock_guard<std::mutex>g(lock);
         live_net_queue=nullptr;
-        current.buffer_bytes=0;current.buffer_capacity=0;current.network_sample_valid=false;current.network_kbps=0;
+        current.buffer_bytes=0;current.buffer_capacity=0;current.prebuffer_percent=0;current.prebuffer_initial_percent=0;current.network_sample_valid=false;current.network_kbps=0;
         if(!stopping){current.last_error=err;if(!error_detail.empty())current.last_error+=" ("+error_detail+")";}
     }
     if(net.buffer){vStreamBufferDelete(net.buffer);}
