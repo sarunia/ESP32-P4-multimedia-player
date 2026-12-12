@@ -8,8 +8,24 @@ class InternetRadio final:public systems::phone::App {
 public: static InternetRadio *requestInstance(bool use_status_bar=false,bool use_navigation_bar=false); ~InternetRadio() override=default;
 protected: InternetRadio(bool,bool);bool run() override;bool back() override;bool close() override;bool init() override;bool deinit() override;bool pause() override;bool resume() override;
 private:
- enum class View{Info,Stations}; static InternetRadio *_instance; View _view=View::Info;
+ enum class View{Info,Stations,Favorites}; static InternetRadio *_instance; View _view=View::Info;
  std::vector<radio_services::Station> _stations; int _bank=1; int _bank_choice=0; unsigned _bank_generation=0; size_t _station=0,_highlight=0;
+ std::vector<radio_services::Station> _favorites;
+ radio_services::Station _favorite_station;
+ bool _active_favorite=false,_favorites_loaded=false;
+ lv_obj_t *_favorite_controls=nullptr,*_favorite_notice=nullptr,*_favorite_view_label=nullptr,*_favorite_add_label=nullptr;
+ size_t list_count() const;
+ const radio_services::Station* active_station() const;
+ size_t favorite_index() const;
+ void load_favorites();bool save_favorites(const std::vector<radio_services::Station>&);
+ void add_favorite();void edit_favorite(int);void start_favorite(size_t);void start_selected(const radio_services::Station&);
+ static constexpr uint32_t UI_TIMEOUT_MS=15000U;
+ uint32_t _favorite_notice_started=0,_bank_choice_started=0;
+ bool _favorite_notice_active=false;
+ void favorite_notice(const std::string&);
+ void update_ui_timeouts(uint32_t now);
+ static void favorite_add_event(lv_event_t*);static void favorite_view_event(lv_event_t*);
+ static void favorite_delete_event(lv_event_t*);static void favorite_up_event(lv_event_t*);static void favorite_down_event(lv_event_t*);static void favorite_play_event(lv_event_t*);static void favorite_back_event(lv_event_t*);
  bool _paused=false,_muted=false,_exit_requested=false,_pending=false;
  char _number[5]{};uint8_t _number_len=0;alignas(4) uint16_t _clock_pixels[180*36]{};char _clock_last[9]{};
  alignas(4) uint16_t _weather_pixels[48*48]{};std::string _weather_icon_last;
