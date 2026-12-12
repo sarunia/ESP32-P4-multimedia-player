@@ -2,7 +2,7 @@
 
 **Trzy natywne aplikacje audio dla Waveshare ESP32-P4-WIFI6-Touch-LCD-7B, zintegrowane z fabrycznym pulpitem ESP-Brookesia: OpenFM, SD Audio Player i InternetRadio. Wspólny stereofoniczny tor audio I²S0 / PCM5102A, bez Arduino Core.**
 
-![ESP-IDF](https://img.shields.io/badge/ESP--IDF-5.5.5-blue) ![ESP32-P4](https://img.shields.io/badge/Target-ESP32--P4-red) ![LVGL](https://img.shields.io/badge/LVGL-9.5.0-green) ![OpenFM](https://img.shields.io/badge/OpenFM-V0.8b-blue) ![SD Audio Player](https://img.shields.io/badge/SD%20Audio%20Player-V0.1f-blue) ![InternetRadio](https://img.shields.io/badge/InternetRadio-V0.2f%20FIX3-blue) ![Status](https://img.shields.io/badge/Status-development-orange)
+![ESP-IDF](https://img.shields.io/badge/ESP--IDF-5.5.5-blue) ![ESP32-P4](https://img.shields.io/badge/Target-ESP32--P4-red) ![LVGL](https://img.shields.io/badge/LVGL-9.5.0-green) ![OpenFM](https://img.shields.io/badge/OpenFM-V0.9%20FIX4-blue) ![SD Audio Player](https://img.shields.io/badge/SD%20Audio%20Player-V0.1f-blue) ![InternetRadio](https://img.shields.io/badge/InternetRadio-V0.2f%20FIX3-blue) ![Status](https://img.shields.io/badge/Status-development-orange)
 
 **Aktualizacja: 12 grudnia 2026 r.**
 
@@ -12,7 +12,7 @@ Celem projektu jest rozbudowa fabrycznego firmware Waveshare o trzy samodzielne 
 
 | Aplikacja | Przeznaczenie | Najnowsza rewizja kodu | Stan |
 | --- | --- | --- | --- |
-| OpenFM | 200 pozycji katalogu, HLS/MPEG-TS/AAC, ID3 | V0.8b | Działający tor stereo; osobny odbiór całej rewizji nieudokumentowany |
+| OpenFM | 200 pozycji katalogu, HLS/MPEG-TS/AAC, ID3, Artwork, RMS/Peak Hold, diagnostyka | V0.9 FIX4 Responsive RMS & Artwork Guard TEST | Test sprzętowy 12.12.2026; odtwarzanie czterech stacji, działające mierniki i okładki; dalszy odbiór stabilności |
 | SD Audio Player | MP3, FLAC, WAV, AAC z microSD | V0.1f | V0.1d potwierdzona na sprzęcie; nowsze listy i liczniki TEST |
 | InternetRadio | 18 banków, HTTP/HTTPS, MP3/AAC/FLAC/Ogg FLAC/Vorbis/Opus, M3U/PLS, okładki, ulubione, pogoda i kalendarz | V0.2f Favorites Timeout FIX3 | Test sprzętowy 12.12.2026: MP3/AAC, dodawanie ulubionych z różnych banków i odtwarzanie z listy; FLAC/Vorbis/Opus potwierdzone we wcześniejszych rewizjach |
 
@@ -28,9 +28,15 @@ Podgląd zestawu trzech ikon. Każda ma 112 × 112 px, format LVGL ARGB8888 i pr
 
 ### Fotografie urządzenia
 
-| OpenFM – radio HLS | SD Audio Player – odtwarzacz microSD |
+| OpenFM V0.9 FIX4 – odtwarzanie | SD Audio Player – odtwarzacz microSD |
 | :---: | :---: |
-| [![OpenFM](pictures/20261205_123631.jpg)](pictures/20261205_123631.jpg) | [![SD Audio Player](pictures/20261205_162846.jpg)](pictures/20261205_162846.jpg) |
+| [![OpenFM](pictures/20261212_152330.jpg)](pictures/20261212_152330.jpg) | [![SD Audio Player](pictures/20261205_162846.jpg)](pictures/20261205_162846.jpg) |
+
+### OpenFM V0.9 FIX4 – ekran diagnostyki (12 grudnia 2026 r.)
+
+[![OpenFM – rozszerzona diagnostyka HLS, audio, ID3 i pamięci](pictures/20261212_150704.jpg)](pictures/20261212_150704.jpg)
+
+Przycisk DIAGNOSTYKA przełącza lewy panel pomiędzy odtwarzaniem i diagnostyką bez restartu transmisji.
 
 ### InternetRadio V0.2f FIX3 – ekran odtwarzania (12 grudnia 2026 r.)
 
@@ -43,6 +49,9 @@ Kliknięcie fotografii otwiera plik w pełnej rozdzielczości. Ścieżki są wzg
 - [OpenFM – funkcjonalność](#funkcjonalność-openfm)
 - [Platforma sprzętowa](#platforma-sprzętowa)
 - [Architektura OpenFM](#architektura-openfm)
+  - [Mierniki RMS i Peak Hold](#8-mierniki-rms-i-peak-hold)
+  - [Okładki OpenFM](#9-okładki-openfm--artwork)
+  - [Test sprzętowy FIX4](#10-test-sprzętowy-openfm-v09-fix4)
 - [SD Audio Player](#sd-audio-player--odtwarzacz-plików-audio)
 - [InternetRadio](#internetradio--uniwersalne-radio-internetowe)
   - [Lista ulubionych – V0.2f FIX3](#lista-ulubionych--v02f-fix3)
@@ -65,6 +74,10 @@ Kliknięcie fotografii otwiera plik w pełnej rozdzielczości. Ścieżki są wzg
 - Stały zegar cyfrowy HH:MM:SS w kolorze cyjan, z cyframi pochodzącymi z wcześniejszego projektu ESP32-S3.
 - Wyświetlanie TS, Hz, PCM, stanu odtwarzacza, zapełnienia bufora i liczby ponownych buforowań.
 - W V0.8a/b: liczba pobranych segmentów, rozmiar ostatniego segmentu w bajtach, numer sekwencji HLS i identyfikator stacji w kolorze `#FF5050`.
+
+- V0.9 FIX4: okładki 128 × 128 px, iTunes PL/DE/US, cache JPEG microSD i ochrona dodatkowych połączeń HTTPS.
+- Stereofoniczne mierniki RMS 150 ms oraz Peak Hold 750 ms, skala względna −40…+10 dB.
+- Osobny widok DIAGNOSTYKA: HLS, kolejka, I²S, ID3, pamięć, stosy, czasy i liczniki Artwork.
 
 Katalog nie stanowi gwarancji dostępności wszystkich 200 transmisji: identyfikatory i dostępność kanałów zależą od usługodawcy.
 
@@ -114,6 +127,8 @@ flowchart TD
     NET --> Q[Kolejka 4 segmentów w PSRAM]
     Q --> DEC[Zadanie openfm_hls: MPEG-TS / AAC]
     DEC --> PCM[Próbki PCM]
+    PCM --> METER[RMS 150 ms / Peak Hold]
+    METER --> UI
     PCM --> VOL[Programowa głośność / MUTE]
     VOL --> I2S[I2S0 stereo 16 bit]
     I2S --> DAC[PCM5102A / stereo line-out]
@@ -124,6 +139,10 @@ flowchart TD
     TIME[Czas systemowy / CET-CEST] --> UI
     DEC --> ID3[Parser PAT / PMT / PES / ID3]
     ID3 --> UI
+    ID3 --> ART[Artwork / TLS Guard / cache SD]
+    ART --> API[iTunes Search API / JPEG]
+    API --> ART
+    ART --> UI
     DEC --> INFO[Parametry PCM / diagnostyka]
     INFO --> UI
 ```
@@ -132,7 +151,7 @@ flowchart TD
 
 Klasa `OpenFM` dziedziczy po systemowej klasie aplikacji i jest rejestrowana przez `ESP_UTILS_REGISTER_PLUGIN_WITH_CONSTRUCTOR`. Dzięki temu launcher odnajduje ją podczas inicjalizacji rejestru aplikacji. Komponent jest linkowany z opcją `WHOLE_ARCHIVE`, aby zachować mechanizm automatycznej rejestracji.
 
-Interfejs LVGL jest podzielony na dwa panele. Lewy przełącza się między informacjami o odtwarzaniu i przewijaną listą stacji. Prawy zawiera pole numeru, klawiaturę, sterowanie i zegar. Numer wpisany przez użytkownika jest pozycją katalogu, a nie identyfikatorem OFM. Pozycja 1 odpowiada kanałowi OFM168.
+Interfejs LVGL jest podzielony na dwa panele. Lewy przełącza się między odtwarzaniem, przewijaną listą stacji i rozszerzoną diagnostyką. Prawy zachowuje pole numeru, klawiaturę (49% wysokości), sterowanie i zegar; dodano jedynie przycisk DIAGNOSTYKA nad LISTA STACJI. Numer wpisany przez użytkownika jest pozycją katalogu, a nie identyfikatorem OFM. Pozycja 1 odpowiada kanałowi OFM168.
 
 ```text
 Numer stacji (1–200)            EXIT
@@ -141,6 +160,7 @@ Numer stacji (1–200)            EXIT
   7       8       9       ←
   C       0       OK      →
   [MUTE]  [PLAY/PAUSE]
+DIAGNOSTYKA
 LISTA STACJI / INFO       HH:MM:SS
 ```
 
@@ -152,6 +172,7 @@ LISTA STACJI / INFO       HH:MM:SS
 | C | Anulowanie wyboru i powrót do informacji |
 | ← / → | Bezpośrednia zmiana na poprzednią / następną stację |
 | LISTA STACJI / ODTWARZANIE / INFO | Przełączenie widoku lewego panelu |
+| DIAGNOSTYKA | Przełączenie lewego panelu; ponowne naciśnięcie wraca do odtwarzania, bez restartu audio |
 | MUTE | Wyciszenie PCM bez zmiany głośności systemowej; ikona zmienia stan i kolor |
 | PLAY/PAUSE | Zatrzymanie silnika lub ponowny start aktualnej stacji na żywo; nie jest to timeshift |
 | EXIT | Oddzielny czerwony klawisz przy polu numeru; zatrzymanie transmisji i powrót do pulpitu po zwolnieniu zasobów |
@@ -233,45 +254,63 @@ Parser został zaadaptowany z projektu ESP32-S3 do natywnego C++. Analizuje dane
 
 Parser obsługuje m.in. UTF-8 i UTF-16 oraz rozdzielanie wykonawcy i tytułu w typowym zapisie „Wykonawca - Tytuł”. Tagi z rozszerzonym nagłówkiem lub unsynchronizacją są pomijane. Dostępność i poprawność informacji zależą od metadanych nadawcy.
 
-### 6. Parametry techniczne audio i segmentów HLS (V0.8b)
+### 6. Parametry techniczne audio i segmentów HLS (V0.9 FIX4)
 
-Pod tytułem utworu wyświetlane są kolejno parametry audio, status HLS i diagnostyka pobranych segmentów. Przykład:
+Lewy panel zawiera trzy pola STACJA, IDENTYFIKATOR OFM i STATUS, nazwę stacji, okładkę 128 × 128 px, przewijane metadane, czas od zmiany ID3, czerwony wiersz parametrów audio, cztery segmenty wskaźnika bufora, diagnostykę sesji i pamięci, mierniki L/R oraz głośność systemową.
 
-```text
-TS: 212 kb/s  |  Hz: 48000  |  PCM: 16 bit
-Odtwarzanie HLS/AAC | Bufor: 3/4 | Przerwy: 0
-Seg.: 128 | Bajty: 140920 | Seq: 31083269
-```
-
-| Pole | Sposób wyznaczenia |
+| Pole | Znaczenie |
 | --- | --- |
-| TS | Wielkość odtwarzanego segmentu × 8 / czas trwania z EXTINF w ms; wynik w kb/s |
-| Hz | Częstotliwość próbkowania PCM zgłoszona przez dekoder |
-| PCM | Liczba bitów próbki PCM zgłoszona przez dekoder |
-| Bufor | Liczba segmentów oczekujących w kolejce (maks. 4) |
-| Przerwy | Liczba ponownych buforowań |
-| Seg. | Liczba poprawnie pobranych segmentów od startu transmisji |
-| Bajty | Rozmiar ostatniego poprawnie pobranego segmentu TS (nie suma sesji ani wielkość pakietu TCP) |
-| Seq | Numer sekwencji ostatniego pobranego segmentu HLS |
+| AAC / TS / Hz / bit | Kodek, przepływność kontenera MPEG-TS, parametry dekodera PCM |
+| HTTP / TLS | Wynik żądania segmentu; TLS OK oznacza odpowiedź HTTP na żądanie HTTPS z weryfikacją certyfikatów |
+| BUF / RES | Liczba segmentów (0–4) i suma EXTINF oczekujących segmentów, bez aktualnie dekodowanego |
+| MIN / AVG / PRE | Minimum i średnia próbek kolejki, początkowy próg 3 segmentów |
+| SEG / SIZE / SEQ / DUR | Licznik, rozmiar, sekwencja i długość ostatniego pobranego segmentu |
+| DL / AVG / MAX | Czas pobierania ostatniego segmentu, średnia i maksimum sesji |
+| RX / DL/RT / MB | Prędkość pobierania segmentu, stosunek czasu pobrania do długości audio, suma danych TS |
+| P / ERR / GAP / REC | Ponowne buforowania, błędy HTTP, nieciągłości HLS, kolejne próby uzyskania adresu |
+| DEC / I2S ERR | Błędy dekodera i inicjalizacji/zapisu I²S |
+| TX / BCK / LRCK / DIN | Prędkość przekazywania PCM, pomiary zboczy GPIO przez PCNT |
+| RAM / DMA / LARGEST / PSRAM | Dostępna pamięć i największy blok DMA; minima próbkowane co 2 s |
+| WIFI | RSSI; brak aktualnego pomiaru oznaczony jako `--` |
+| UTWÓR / ID3 | Czas od zmiany metadanych, nie pozycja w nagraniu |
 
-**Ważne:** TS to przepływność kontenera MPEG-TS wraz z narzutem i metadanymi, nie sam bitrate AAC ani prędkość pobierania HTTPS. Rozdzielczość PCM nie oznacza rozdzielczości źródłowego nagrania. Podane wartości w przykładzie są ilustracyjne. Interfejs odświeża je co 500 ms i aktualizuje tekst tylko przy zmianie. Liczniki segmentów są resetowane przy uruchomieniu transmisji. Dane pobrania mogą wyprzedzać aktualnie odtwarzany segment z uwagi na buforowanie. W V0.8b statystyki są publikowane przez zadanie sieciowe pod blokadą mutex.
+TS nie jest bitrate samego AAC, a RX nie jest bitrate audio. Statystyki pobierania mogą wyprzedzać aktualnie odtwarzany materiał. Brak spójnej informacji o kolejce lub długości EXTINF może powodować wyświetlenie `--`.
 
-### 7. Kolorystyka i układ informacji
+### 7. Rozszerzony ekran diagnostyki
 
-| Element | Kolor |
+Sześć grup: HLS i sieć; kolejka i stabilność; PCM/I²S; parser ID3; pamięć i stosy FreeRTOS; czas pracy, sesji, PCM i startu. Dodatkowo liczniki Artwork T/A/SD/E. Przełączanie przyciskiem DIAGNOSTYKA nie zatrzymuje odtwarzania. Prawy panel zachowuje dotychczasowe wymiary i sterowanie.
+
+### 8. Mierniki RMS i Peak Hold
+
+| Parametr | FIX4 |
 | --- | --- |
-| Nagłówek OpenFM | `#00FF7B` |
-| Nazwa stacji | `#FFD700` |
-| Identyfikator i pozycja (np. OFM168 \| 1/200) | `#FF5050` |
-| Nagłówki WYKONAWCA / TYTUL UTWORU | `#00FFFF` |
-| Wykonawca i tytuł (Montserrat 24) | `#FFFFFF` |
-| Parametry TS / Hz / PCM | `#FF00FF` |
-| Status HLS/AAC | `#FFA600` |
-| Diagnostyka segmentów | `#B0C4DE` |
-| Głośność | `#9CFF29` |
-| Klawiatura i zegar | `#00FFFF` |
+| Główny pasek L/R | RMS, 150 ms (3 × 50 ms) |
+| Biały znacznik | Peak Hold 750 ms, opadanie 24 dB/s |
+| Skala | −40…+10 dB, względna: 0 dB = −10 dBFS |
+| Segmenty | 40 na kanał, 1,25 dB/segment |
+| Odświeżanie | 50 ms |
+| Pomiar | PCM przed regulacją głośności i MUTE |
 
-Identyfikator i pozycja katalogowa pozostają w jednym wierszu, w czcionce Montserrat 22. Długie nazwy wykonawcy i tytułu przewijają się niezależnie przez `LV_LABEL_LONG_SCROLL_CIRCULAR`; krótkie napisy pozostają nieruchome. Zmiany V0.8a/b dotyczą lewego panelu oraz udostępniania statystyk pobierania; prawy panel i konfiguracja I²S pozostają jak w V0.8.
+Kolorowy pasek przedstawia energię sygnału, biały znacznik zapamiętany szczyt. Nie jest to analogowy VU meter ani analizator FFT. Przesunięcie skali o +10 dB nie zmienia amplitudy audio. Log `[LEVEL]` zawiera rzeczywiste wartości RMS150, PEAK150 w dBFS i CREST w dB, mierzone w tym samym oknie. Crest Factor to różnica Peak−RMS; odległość znacznika Peak Hold od paska nie musi jej dokładnie odpowiadać. Przy 48 kHz okno zawiera 7200 ramek.
+
+### 9. Okładki OpenFM – Artwork
+
+Mechanizm zaadaptowano z InternetRadio, lecz działa w osobnym module. Wyszukiwanie iTunes PL/DE/US, dopasowanie utworu lub zastępcze wykonawcy, JPEG 100 × 100 skalowany do RGB565 128 × 128. Cache skompresowanych JPEG na zamontowanej microSD: `/sdcard/ofm_artwork`, 16 utworów + 16 wykonawców. OpenFM samodzielnie nie montuje karty. Brak okładki lub SD nie blokuje audio.
+
+| Warunek Artwork Guard | FIX4 |
+| --- | --- |
+| Kolejka HLS | min. 2 segmenty, zgodność liczników |
+| Rezerwa | min. 8 s znanego EXTINF |
+| Wiek sesji PCM | min. 3 s |
+| Wolna RAM / największy blok | 64 / 16 KiB (dodatkowa rezerwa przy uruchamianiu zadania) |
+| Wolna DMA / największy blok | 32 / 16 KiB (dodatkowa rezerwa przy uruchamianiu zadania) |
+| Retry przy zajętym HTTP / za małej rezerwie | 1 / 2 s |
+
+Zachowanie adresu dopasowanego JPEG umożliwia wznowienie bez ponownego wyszukiwania (`JPEG deferred`, `RESUME JPEG`). TLS PSRAM i programowy AES pozostają bez zmian. Guard sprawdza warunki przed operacją; nie gwarantuje wyłączności HTTPS ani braku mikroprzerw.
+
+### 10. Test sprzętowy OpenFM V0.9 FIX4
+
+12.12.2026, log `OpenFM_V09_FIX4_RMS_Artwork_2026-12-12_14-52-27.txt`. Potwierdzono poprawne wgranie, start PCM 48 kHz / 16 bit / stereo i raporty RMS150 z 7200 ramkami. W teście nie stwierdzono ponownego buforowania HLS ani błędów dekodowania/zapisu I²S. Odnotowano jeden incydent przyrostu historycznego licznika `DMA underrun delta=13` podczas operacji Artwork; licznik callbacku kolejki DMA nie jest bezpośrednim pomiarem słyszalnych przerw. Dalsza normalizacja tytułów (np. Short Mix i literówki), dostępność RSSI, kontrola pamięci po zamknięciu aplikacji i testy odsłuchowe pozostają otwarte. Nie deklaruje się pełnego odbioru wielogodzinnego.
 
 ## SD Audio Player – odtwarzacz plików audio
 
@@ -746,6 +785,13 @@ firmware/brookesia/
 │   │   ├── OpenFmClockDigits.hpp
 │   │   ├── OpenFmMetadata.cpp
 │   │   ├── OpenFmMetadata.h
+│   │   ├── OpenFmLevelMeter.hpp
+│   │   ├── OpenFmArtwork.cpp / .hpp
+│   │   ├── OpenFmArtworkGuard.hpp
+│   │   ├── OpenFmArtworkJpeg.c / .h
+│   │   ├── OpenFmArtworkJpegConfig.h
+│   │   ├── OpenFmArtworkJpeg_LICENSE.txt
+│   │   ├── README_PL.md
 │   │   └── img_app_openfm.hpp
 │   ├── SDAudioPlayer/
 │   │   ├── CMakeLists.txt
@@ -789,6 +835,8 @@ firmware/brookesia/
 | OpenFmEngine | HTTPS, HLS, kolejka PSRAM, zadania FreeRTOS, dekodowanie i PCM |
 | OpenFmClockDigits.hpp | Bitmapy cyfr i renderowanie zegara na Canvas |
 | OpenFmMetadata | Parser MPEG-TS/PES/ID3 i udostępnianie metadanych |
+| OpenFmLevelMeter.hpp | Obliczenia RMS i Peak na próbkach PCM |
+| OpenFmArtwork / OpenFmArtworkGuard / OpenFmArtworkJpeg | Wyszukiwanie, cache, ochrona HTTPS i dekodowanie obrazu |
 | SDAudioPlayer | GUI, nawigacja folderów i plików, cykl życia |
 | SDAudioEngine | Odczyt plików, dekodowanie, pauza, PCM i I²S |
 | SDFileCatalog | Skanowanie i naturalne sortowanie zawartości karty |
@@ -819,7 +867,7 @@ W stosunku do wcześniejszego układu projektu powiększono partycję FACTORY z 
 | factory | `0x200000` | 10 MiB |
 | storage | `0xC00000` | 6 MiB |
 
-Tablica partycji w tej kompilacji znajduje się pod `0x9000`. Dla porównania firmware V0.3 zajmował `0x836700` B (około 8,21 MiB), a V0.5b `0x8379C0` B. W V0.5b pozostawało `0x1C8640` B (około 18% partycji). Ostatnia udokumentowana udana kompilacja z SD Audio Player i zmianą FATFS: `0x84C3F0` B (8,30 MiB); wolne `0x1B3C10` B (1,70 MiB, 17%). Jest to pomiar historyczny. Log z 8 grudnia 2026 r. dla V0.2c: `0x8A7EA0` B (9 076 384 B, ok. 8,66 MiB), wolne `0x158160` B (ok. 1,34 MiB, 13%). Log z 10 grudnia dla V0.2d FIX: `0x8A9350` (9 081 680 B), wolne `0x156CB0` (13%); wzrost o 5296 B względem V0.2c. Rozmiar samodzielnej V0.2e nie jest potwierdzony. Log V0.2f FIX3 z 12 grudnia: `0x8AC750` (9 094 992 B), wolne `0x1538B0` (1 390 768 B, 13,3%); weryfikacja zapisu OK, czas 96,8 s. Aktualny rozmiar należy kontrolować po każdej kompilacji. SPIFFS w tym logu: 5 678 875 / 5 775 761 B (98,3% wykorzystania).
+Tablica partycji w tej kompilacji znajduje się pod `0x9000`. Dla porównania firmware V0.3 zajmował `0x836700` B (około 8,21 MiB), a V0.5b `0x8379C0` B. W V0.5b pozostawało `0x1C8640` B (około 18% partycji). Ostatnia udokumentowana udana kompilacja z SD Audio Player i zmianą FATFS: `0x84C3F0` B (8,30 MiB); wolne `0x1B3C10` B (1,70 MiB, 17%). Jest to pomiar historyczny. Log z 8 grudnia 2026 r. dla V0.2c: `0x8A7EA0` B (9 076 384 B, ok. 8,66 MiB), wolne `0x158160` B (ok. 1,34 MiB, 13%). Log z 10 grudnia dla V0.2d FIX: `0x8A9350` (9 081 680 B), wolne `0x156CB0` (13%); wzrost o 5296 B względem V0.2c. Rozmiar samodzielnej V0.2e nie jest potwierdzony. Log V0.2f FIX3 z 12 grudnia: `0x8AC750` (9 094 992 B), wolne `0x1538B0` (1 390 768 B, 13,3%); weryfikacja zapisu OK, czas 96,8 s. OpenFM FIX4: `0x8BF370` (9 171 824 B), wolne `0x140C90` (1 313 936 B, około 13%); zapis i weryfikacja OK, 97,4 s. Aktualny rozmiar należy kontrolować po każdej kompilacji. SPIFFS w tym logu: 5 678 875 / 5 775 761 B (98,3% wykorzystania).
 
 > [!WARNING]
 > Powyższy układ dotyczy zmodyfikowanego projektu, a nie wszystkich wersji fabrycznego firmware. Przed pierwszą instalacją należy wykonać kopię pełnej pamięci Flash i zweryfikować układ partycji. Samo `app-flash` nie przenosi STORAGE ani nie aktualizuje tablicy partycji.
@@ -836,8 +884,8 @@ Tablica partycji w tej kompilacji znajduje się pod `0x9000`. Dla porównania fi
 - Komplet `components/InternetRadio` z poprawkami do V0.2f Favorites Timeout FIX3, w tym Artwork, Ogg probe, PCM policy i `RadioFavorites.hpp`. Zachowaj konfigurację TLS PSRAM z powyższej sekcji oraz włączone dekodery Opus, Vorbis i Ogg simple decoder. Zachowaj wszystkie nagłówki ikon i istniejące zależności. Archiwa poprawek są przyrostowe, nie stanowią samodzielnego projektu.
 - Włączona obsługa dekodera TS i AAC w konfiguracji ESP Audio Codec; zachowane ustawienia fabrycznego BSP.
 - Partycja aplikacji wystarczająca dla aktualnego firmware.
-- Aktualny `board_codec.c` z obsługą głośności systemowej z etapu V0.6 oraz `CMakeLists.txt` komponentu OpenFM z etapu V0.6g (m.in. zależności `esp_driver_pcnt`, `esp_timer`, `esp_driver_gpio`, `esp_http_client`, `json`, `mbedtls`).
-- Przy aktualizacji z V0.8 do V0.8b należy podmienić cztery pliki `OpenFM.cpp`, `OpenFM.hpp`, `OpenFmEngine.cpp`, `OpenFmEngine.hpp`, zachowując `OpenFmClockDigits.hpp` z V0.8 i pozostałe pliki komponentu. Archiwum poprawki nie jest samodzielnym pełnym firmware.
+- Aktualny `board_codec.c` z obsługą głośności systemowej z etapu V0.6 oraz aktualny `CMakeLists.txt` komponentu OpenFM V0.9 FIX4 (m.in. zależności `esp_driver_pcnt`, `esp_timer`, `esp_driver_gpio`, `esp_http_client`, `json`, `mbedtls`).
+- Aktualizacja OpenFM: pełny komponent `OpenFM_V0.9_FIX4_Responsive_RMS_Artwork_TEST.zip` (20 plików). Rozpakuj w `firmware/brookesia`, po wykonaniu kopii komponentu poza `components`. Z V0.8b wykonaj `idf.py reconfigure`, z FIX3 wystarczy `idf.py build` po aktualizacji znaczników czasu. Nie podmieniaj konfiguracji pozostałych aplikacji.
 
 ### Windows PowerShell / VS Code
 
@@ -877,6 +925,19 @@ Zapis monitoringu z datą i godziną rozpoczęcia:
 ```powershell
 New-Item -ItemType Directory -Force -Path ".\LOGS" | Out-Null
 idf.py -p COM4 monitor 2>&1 | Tee-Object -FilePath ".\LOGS\InternetRadio_V02f_FIX3_$(Get-Date -Format 'yyyy-MM-dd_HH-mm-ss').txt"
+```
+
+### Aktualizacja OpenFM V0.9 FIX4
+
+```powershell
+Get-ChildItem components\OpenFM -File | ForEach-Object { $_.LastWriteTime = Get-Date }
+idf.py build
+```
+
+Po poprawnej kompilacji:
+
+```powershell
+idf.py -p COM4 app-flash monitor 2>&1 | Tee-Object -FilePath "OpenFM_V09_FIX4_RMS_Artwork_$(Get-Date -Format 'yyyy-MM-dd_HH-mm-ss').txt"
 ```
 
 ### Aktualizacja InternetRadio V0.2f FIX3
@@ -965,7 +1026,9 @@ Fabryczny zegar launchera może mieć ustawienie `CST-8` (UTC+8). Dla Polski w f
 - [x] Implementacja statystyk HLS i nowej kolorystyki (V0.8a/b).
 - [ ] Pełne testy sprzętowe V0.8b, w tym długie metadane, przełączanie stacji, MUTE, PLAY/PAUSE, EXIT i zegar.
 - [ ] Długotrwałe testy odporności na utratę sieci i zmianę stacji.
-- [ ] Stereofoniczne wskaźniki VU Meter i analizator FFT.
+- [x] OpenFM V0.9 FIX4: stereofoniczne RMS 150 ms i Peak Hold, rozszerzona diagnostyka oraz Artwork.
+- [ ] OpenFM: dalsze dopasowanie okładek, koordynacja HTTPS, RSSI i diagnostyka pamięci.
+- [ ] Analizator FFT.
 - [ ] Obsługa pilota IR (planowane GPIO5).
 - [ ] OpenFM: zapamiętywanie ostatniej stacji, ulubione i wyszukiwanie.
 - [x] Osobny SD Audio Player i potwierdzony odsłuch plików z microSD.
@@ -1013,7 +1076,12 @@ Fabryczny zegar launchera może mieć ustawienie `CST-8` (UTC+8). Dla Polski w f
 | V0.7 | Eksperymentalny Continuous I2S; przygotowany, niewgrany |
 | V0.8 | Zegar HH:MM:SS, MUTE, PLAY/PAUSE i EXIT; oparta na silniku V0.6g, pozytywna ocena wyglądu na sprzęcie |
 | V0.8a | Status HLS pod TS/Hz/PCM, licznik segmentów, bajty i sekwencja HLS; przygotowana poprawka |
-| V0.8b | Identyfikator OFM i pozycja w kolorze #FF5050, zachowane przewijanie wykonawcy i tytułu; najnowszy kod, test sprzętowy nieudokumentowany |
+| V0.8b | Identyfikator OFM i pozycja w kolorze #FF5050, zachowane przewijanie wykonawcy i tytułu; baza V0.9 |
+| V0.9 | Rozbudowany lewy panel, Artwork, mierniki Peak i osobny ekran diagnostyki HLS |
+| V0.9 FIX1 | Zachowanie geometrii prawego panelu; poprawka typu std::max na RISC-V |
+| V0.9 FIX2 | Skala względna −40…+10 dB |
+| V0.9 FIX3 | RMS 300 ms, niezależny Peak Hold, logi LEVEL i Crest Factor; test sprzętowy |
+| V0.9 FIX4 | RMS 150 ms, Peak Hold 750 ms, Guard 2 segmenty / 8 s, szybsze retry JPEG; test sprzętowy 12.12.2026 |
 
 ## Historia wersji SD Audio Player
 
