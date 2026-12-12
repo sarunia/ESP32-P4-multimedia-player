@@ -2,9 +2,9 @@
 
 **Trzy natywne aplikacje audio dla Waveshare ESP32-P4-WIFI6-Touch-LCD-7B, zintegrowane z fabrycznym pulpitem ESP-Brookesia: OpenFM, SD Audio Player i InternetRadio. Wspólny stereofoniczny tor audio I²S0 / PCM5102A, bez Arduino Core.**
 
-![ESP-IDF](https://img.shields.io/badge/ESP--IDF-5.5.5-blue) ![ESP32-P4](https://img.shields.io/badge/Target-ESP32--P4-red) ![LVGL](https://img.shields.io/badge/LVGL-9.5.0-green) ![OpenFM](https://img.shields.io/badge/OpenFM-V0.8b-blue) ![SD Audio Player](https://img.shields.io/badge/SD%20Audio%20Player-V0.1f-blue) ![InternetRadio](https://img.shields.io/badge/InternetRadio-V0.2e%20TEST-blue) ![Status](https://img.shields.io/badge/Status-development-orange)
+![ESP-IDF](https://img.shields.io/badge/ESP--IDF-5.5.5-blue) ![ESP32-P4](https://img.shields.io/badge/Target-ESP32--P4-red) ![LVGL](https://img.shields.io/badge/LVGL-9.5.0-green) ![OpenFM](https://img.shields.io/badge/OpenFM-V0.8b-blue) ![SD Audio Player](https://img.shields.io/badge/SD%20Audio%20Player-V0.1f-blue) ![InternetRadio](https://img.shields.io/badge/InternetRadio-V0.2f%20FIX3-blue) ![Status](https://img.shields.io/badge/Status-development-orange)
 
-**Aktualizacja: 10 grudnia 2026 r.**
+**Aktualizacja: 12 grudnia 2026 r.**
 
 ## O projekcie
 
@@ -14,7 +14,7 @@ Celem projektu jest rozbudowa fabrycznego firmware Waveshare o trzy samodzielne 
 | --- | --- | --- | --- |
 | OpenFM | 200 pozycji katalogu, HLS/MPEG-TS/AAC, ID3 | V0.8b | Działający tor stereo; osobny odbiór całej rewizji nieudokumentowany |
 | SD Audio Player | MP3, FLAC, WAV, AAC z microSD | V0.1f | V0.1d potwierdzona na sprzęcie; nowsze listy i liczniki TEST |
-| InternetRadio | 18 banków, HTTP/HTTPS, MP3/AAC/FLAC/Ogg FLAC/Vorbis/Opus, M3U/PLS, okładki, pogoda i kalendarz | V0.2e Buffer Diagnostics TEST | V0.2d FIX uruchomiona na sprzęcie; MP3, AAC, Ogg FLAC, Vorbis i Opus potwierdzone w kolejnych testach; V0.2e oczekuje na odbiór |
+| InternetRadio | 18 banków, HTTP/HTTPS, MP3/AAC/FLAC/Ogg FLAC/Vorbis/Opus, M3U/PLS, okładki, ulubione, pogoda i kalendarz | V0.2f Favorites Timeout FIX3 | Test sprzętowy 12.12.2026: MP3/AAC, dodawanie ulubionych z różnych banków i odtwarzanie z listy; FLAC/Vorbis/Opus potwierdzone we wcześniejszych rewizjach |
 
 Rewizje oznaczają najnowsze przygotowane poprawki, nie gwarancję pełnej zgodności wszystkich strumieni i formatów. Zmiany GUI, testy długotrwałe oraz odporność na błędy sieciowe są nadal rozwijane.
 
@@ -32,9 +32,9 @@ Podgląd zestawu trzech ikon. Każda ma 112 × 112 px, format LVGL ARGB8888 i pr
 | :---: | :---: |
 | [![OpenFM](pictures/20261205_123631.jpg)](pictures/20261205_123631.jpg) | [![SD Audio Player](pictures/20261205_162846.jpg)](pictures/20261205_162846.jpg) |
 
-### InternetRadio – fotografia z 7 grudnia 2026 r.
+### InternetRadio V0.2f FIX3 – ekran odtwarzania (12 grudnia 2026 r.)
 
-[![InternetRadio – ESP32-P4 Multimedia Player](pictures/20261207_195450.jpg)](pictures/20261207_195450.jpg)
+[![InternetRadio – ESP32-P4 Multimedia Player](pictures/20261212_130316.jpg)](pictures/20261212_130316.jpg)
 
 Kliknięcie fotografii otwiera plik w pełnej rozdzielczości. Ścieżki są względne wobec głównego katalogu repozytorium. Fotografie dokumentują poszczególne etapy rozwoju, więc mogą przedstawiać wcześniejsze wersje GUI.
 
@@ -45,6 +45,7 @@ Kliknięcie fotografii otwiera plik w pełnej rozdzielczości. Ścieżki są wzg
 - [Architektura OpenFM](#architektura-openfm)
 - [SD Audio Player](#sd-audio-player--odtwarzacz-plików-audio)
 - [InternetRadio](#internetradio--uniwersalne-radio-internetowe)
+  - [Lista ulubionych – V0.2f FIX3](#lista-ulubionych--v02f-fix3)
 - [Struktura komponentów](#struktura-komponentów)
 - [Kompilacja i instalacja](#kompilacja-i-instalacja)
 - [Diagnostyka](#diagnostyka)
@@ -375,7 +376,7 @@ Worker odczytuje plik porcjami 32 KiB w PSRAM, dekoduje i przesyła PCM do I²S0
 
 ## InternetRadio – uniwersalne radio internetowe
 
-Trzecia aplikacja, oparta na układzie SD Audio Player oraz bankach wcześniejszego projektu ESP32-S3. W odróżnieniu od OpenFM nie jest związana z jednym dostawcą HLS. Najnowszy przygotowany kod: **V0.2e Buffer Diagnostics TEST**. Ostatnia wersja z udokumentowanym testem sprzętowym: **V0.2d Artwork Diagnostics FIX** (10.12.2026). Obie zachowują architekturę V0.2c i konfigurację TLS PSRAM. Niezależny bufor PCM, osobne zadanie I²S, automatyczne pobieranie okładek i optymalizacja listy stacji ograniczają wpływ GUI i HTTPS na odtwarzanie.
+Trzecia aplikacja, oparta na układzie SD Audio Player oraz bankach wcześniejszego projektu ESP32-S3. W odróżnieniu od OpenFM nie jest związana z jednym dostawcą HLS. Aktualna wersja: **V0.2f Favorites Timeout FIX3** (test sprzętowy 12.12.2026). Rozszerza V0.2e o wspólną listę ulubionych, zarządzanie jej kolejnością i automatyczne wygaszanie komunikatów oraz anulowanie niezatwierdzonego wyboru banku. Zachowuje architekturę V0.2c, konfigurację TLS PSRAM i diagnostykę V0.2d/e. Niezależny bufor PCM, osobne zadanie I²S, automatyczne pobieranie okładek i optymalizacja listy stacji ograniczają wpływ GUI i HTTPS na odtwarzanie.
 
 ### Banki i sterowanie
 
@@ -392,20 +393,66 @@ Numer stacji / banku            EXIT
   4       5       6       ↓
   7       8       9       ←
   C       0       OK      →
- MUTE    PLAY     B+      B-
+ MUTE    PLAY     B-      B+
+LISTA ULUBIONYCH          F+
 LISTA STACJI / INFO       HH:MM:SS
 ```
 
 | Sterowanie | Działanie |
 | --- | --- |
 | Cyfry, ↑ / ↓, dotyk | Wybór pozycji w bieżącym banku |
-| B+ / B− | Wybór oczekującego banku, bez natychmiastowej zmiany transmisji; numeracja zapętlona |
+| B− / B+ | Poprzedni / następny bank, zatwierdzenie OK; numeracja zapętlona, anulowanie po 15 s bez zatwierdzenia |
+| F+ | Dodanie aktualnie wybranej do odtwarzania stacji do wspólnej listy ulubionych |
+| LISTA ULUBIONYCH | Otwarcie listy ulubionych w lewym panelu |
+| LISTA STACJI / INFO | Przełączenie zwykłej listy stacji i widoku odtwarzania |
 | OK | Zatwierdzenie stacji albo banku, uruchomienie wybranej lub zapamiętanej stacji |
 | C | Anulowanie wyboru |
-| ← / → | Bezpośrednia zmiana stacji |
+| ← / → | Bezpośrednia zmiana stacji w bieżącym banku lub kolejnej pozycji ulubionych podczas odtwarzania z listy F |
 | PLAY/PAUSE | Zatrzymanie lub ponowny start transmisji na żywo; bez timeshiftu |
 | MUTE | Wyciszenie cyfrowe bez zmiany nastawy głośności |
 | EXIT | Zatrzymanie audio i usług, zwolnienie zasobów, powrót do pulpitu |
+
+### Lista ulubionych – V0.2f FIX3
+
+[![InternetRadio – lista ulubionych i przyciski zarządzania](pictures/20261212_130326.jpg)](pictures/20261212_130326.jpg)
+
+Fotografia ekranu listy ulubionych z 12 grudnia 2026 r. Kliknięcie otwiera zdjęcie w pełnej rozdzielczości.
+
+Ulubione tworzą jeden osobisty bank **F**, niezależny od 18 zwykłych banków. Można mieszać stacje ze wszystkich banków, zarówno pobranych z GitHuba, jak i wczytanych z microSD. Lista mieści do 99 pozycji (z uwzględnieniem limitu rozmiaru danych). Przycisk **F+** dodaje aktualną stację na pierwszą wolną pozycję na końcu listy, bez restartu transmisji. Identyczny URL nie może zostać dodany ponownie. Przechowywana jest nazwa i pełny oryginalny URL, nie numer pozycji w banku ani tymczasowy adres po przekierowaniu. Zmiana kolejności banków na GitHubie nie zmienia ulubionych; zmiana adresu źródłowego nie aktualizuje ich automatycznie.
+
+#### Obsługa listy i interfejs
+
+| Przycisk | Działanie |
+| --- | --- |
+| LISTA ULUBIONYCH | Otwiera przewijaną listę w lewym panelu, z licznikiem pozycji / 99 |
+| F+ | Dodaje aktualną stację, sygnalizuje duplikat, pełną listę lub błąd zapisu |
+| USUN | Usuwa zaznaczoną pozycję; kolejne pozycje są automatycznie przenumerowane |
+| ↑ GORA | Przenosi zaznaczoną stację o jedną pozycję wyżej |
+| ↓ DOL | Przenosi zaznaczoną stację o jedną pozycję niżej |
+| OK / PLAY | Uruchamia zaznaczoną stację i wraca do widoku odtwarzania |
+| POWROT | Zamyka listę bez zatrzymywania ani przełączania transmisji |
+
+Pozycje można zaznaczać dotykiem, cyframi oraz strzałkami. Podczas odtwarzania ulubionych pole BANK pokazuje `F`, a STACJA numer pozycji na liście i ich liczbę. Strzałki ← / → przełączają ulubione. Powrót do zwykłego banku następuje przez B−/B+ i OK lub wybór stacji z normalnej listy.
+
+W prawym panelu zamieniono B+ i B− miejscami, F+ umieszczono pod B+, a LISTA ULUBIONYCH nad LISTA STACJI. Oba przyciski list mają identyczne wymiary (wysokość 48 px); klawiatura zachowuje 49% wysokości panelu. Nowe elementy ulubionych wyróżniono złotym `#FFD700`. Wspólna pula 15 wierszy LVGL obsługuje obie listy.
+
+#### Automatyczne wygaszanie i anulowanie wyboru (FIX3)
+
+- Komunikaty ulubionych, m.in. `Dodano do ulubionych`, `Stacja juz w ulubionych`, `Zapisano kolejnosc` i błędy zapisu NVS, znikają po 15 s. Nowy komunikat restartuje odliczanie.
+- Jeżeli wybór B−/B+ nie zostanie zatwierdzony OK przez 15 s, przywracany jest widok odtwarzania i numer aktualnej stacji (także w banku F), bez zmiany transmisji. Kolejne naciśnięcie B−/B+ restartuje odliczanie.
+- Dwa niezależne liczniki korzystają z istniejącego timera LVGL 250 ms; nie dodano zadań FreeRTOS ani zmian silnika audio.
+
+#### Trwały zapis NVS
+
+| Parametr | Wartość |
+| --- | --- |
+| Namespace / klucz | `inet_favorites` / `list` |
+| Format | Binarny blob `FAV`, wersja 1, liczba pozycji i pary nazwa/URL |
+| Limity | 99 pozycji, nazwa 512 B, URL 4096 B, blob 128 KiB |
+| Zapis | Automatyczny po dodaniu, usunięciu lub zmianie kolejności, `nvs_set_blob` + `nvs_commit` |
+| Odczyt | Podczas otwierania aplikacji, z walidacją danych |
+
+Zmiany listy są przyjmowane po udanym zapisie; niepoprawne dane NVS blokują zapis zamiast nadpisywać istniejącą listę. Karta SD nie jest potrzebna do przechowywania ulubionych. Zwykłe `app-flash` pozostawia partycję NVS, natomiast pełny zapis Flash lub jej wymazanie może usunąć ulubione. Nie należy publikować kopii NVS ani prywatnych adresów URL. Zapis jest synchroniczny; jego wpływ na odsłuch warto nadal obserwować.
 
 ### Formaty transmisji i architektura
 
@@ -421,6 +468,7 @@ LISTA STACJI / INFO       HH:MM:SS
 ```mermaid
 flowchart TD
     BANK[GitHub / microSD / NVS] --> UI[InternetRadio / LVGL]
+    FAV[Ulubione / NVS] <--> UI
     UI --> URL[Oryginalny URL stacji]
     URL --> HTTP[HTTP / HTTPS / przekierowania / M3U / PLS]
     HTTP --> NET[inet_radio_net / ICY / Ogg probe]
@@ -443,7 +491,7 @@ flowchart TD
 
 Producent `inet_radio_net` pobiera dane i usuwa bloki ICY, konsument `inet_radio` dekoduje próbki, a niezależne zadanie `inet_radio_i2s` przekazuje PCM do DAC. Oba bufory danych znajdują się w PSRAM. Przy zmianie stacji i ponownym połączeniu tor jest inicjalizowany od nowa.
 
-| Parametr | V0.2c–V0.2e |
+| Parametr | V0.2c–V0.2f |
 | --- | --- |
 | Zadanie sieciowe | Priorytet 4, stos 12 KiB |
 | Dekoder audio | Priorytet 5, stos 24 KiB |
@@ -492,7 +540,7 @@ Watchdog jest kontrolą postępu wykonywaną w pętli silnika, nie niezależnym 
 - TLS Guard ogranicza dodatkowe połączenia HTTPS na podstawie dostępnej pamięci, największych bloków, wieku sesji i zapasu audio. Przy znanym bitrate Artwork wymaga co najmniej 120 ms PCM i 1000 ms łącznego szacowanego zapasu sieciowego i PCM; nie wymaga już sztywnego zapełnienia bufora sieciowego 25%. Przy nieznanym bitrate pozostaje ostrożniejszy próg.
 - Gdy warunki nie są spełnione, wyszukiwanie jest odraczane; poprzednia okładka może pozostać widoczna. Okładka rezerwowa nie musi przedstawiać właściwego wydania utworu.
 
-### Diagnostyka ekranowa V0.2e TEST
+### Diagnostyka ekranowa V0.2e / V0.2f FIX3
 
 Cztery istniejące wiersze diagnostyczne (wartości poglądowe; kolejność pól zgodna z funkcjami diagnostycznymi):
 
@@ -503,7 +551,7 @@ MIN/SR: 9/9% | RX: 192 kb/s | PCM: 496 ms | MIN: 420 ms | PRE: 10% | SUM: 2.71s
 SESJA: 00:04:32 | ART: 8/10 T:5 A:1 SD:2 E:0 | PL 100% 2.8s | AVG: 4.2s
 ```
 
-V0.2d zastępuje ekranowy czas AUDIO diagnostyką Artwork; czas audio nadal występuje w logu UART. V0.2e rozbudowuje wyłącznie wiersz MIN/SR. Oba wiersze używają Montserrat 16, kolorowania LVGL i pomiaru szerokości glifów; w razie potrzeby skracane są odstępy, jednostki i statusy. Fizyczne dopasowanie V0.2e do LCD pozostaje do potwierdzenia. Pozostałe elementy GUI, pozycje, pogoda, kalendarz i suwak głośności bez zmian. Długie URL: początek nieruchomy 2 s, przewijanie 25 px/s, pauza końcowa 3 s i powrót na początek.
+V0.2d zastępuje ekranowy czas AUDIO diagnostyką Artwork; czas audio nadal występuje w logu UART. V0.2e rozbudowuje wyłącznie wiersz MIN/SR. Oba wiersze używają Montserrat 16, kolorowania LVGL i pomiaru szerokości glifów; w razie potrzeby skracane są odstępy, jednostki i statusy. Diagnostykę zachowano w V0.2f FIX3. Zmiany GUI w V0.2f dotyczą obsługi banków i ulubionych; pogoda, kalendarz i suwak głośności pozostają bez zmian. Poprawność wszystkich kolorów i wartości PRE/SUM wymaga osobnego sprawdzenia na LCD. Długie URL: początek nieruchomy 2 s, przewijanie 25 px/s, pauza końcowa 3 s i powrót na początek.
 
 | Pole | Znaczenie |
 | --- | --- |
@@ -649,7 +697,38 @@ Pomiary pamięci obejmują 403 wpisy. Potwierdzono trafienia cache dla Righeira 
 
 Przykład niedoskonałości Artwork: skrócony tytuł `Mental As Anything - If You Leave Me` został odrzucony wobec pełnego tytułu `If You Leave Me Can I Come Too?`, a następnie użyto okładki wykonawcy. Filtrowanie sloganów, normalizacja wersji, aliasy i skrócone tytuły pozostają zadaniami rozwojowymi. Log potwierdza działanie pobierania i cache, ale nie zawiera bezpośredniego odczytu kolorów i nowych liczników LCD.
 
-V0.2e przygotowano po tym teście. Nie ma jeszcze logu pełnej kompilacji i pracy sprzętowej V0.2e; dotychczasowe wyniki dotyczą V0.2d FIX i wcześniejszych wersji.
+V0.2e przygotowano po tym teście; jego diagnostykę zachowano w V0.2f. Nie ma osobnego pełnego logu odbioru V0.2e.
+
+#### Test V0.2f Favorites Timeout FIX3 – 12 grudnia 2026 r.
+
+Log `InternetRadio_V02f_FIX3_2026-12-12_12-42-27.txt`, od otwarcia InternetRadio do ostatniego raportu około 11 min. Firmware zapisano i zweryfikowano poprawnie.
+
+| Parametr | Wynik |
+| --- | ---: |
+| Banki | 18, 1, 12, 13 (12 z SD, pozostałe z GitHuba) |
+| Wybory stacji / starty PCM | 46 / 36 |
+| Raporty STATS z R=P=PCM=CHAIN=0 | 80/80 (w tym startowe) |
+| Najniższy raportowany zapas PCM podczas odtwarzania | 449 ms |
+| Nowe utwory / wyświetlone okładki | 34 / 14 |
+| Blokady Artwork Guard | 30 |
+| Ulubione odczytane / nowe / końcowy stan | 1 / 6 / 7 |
+| Nieplanowane restarty | 0 |
+
+Potwierdzono odczyt wcześniejszej pozycji (`[FAVORITES] loaded=1 valid=1`), dodawanie stacji z banków 1, 12 i 13 oraz uruchomienie z ulubionych (`favorite=1 name=The Disco Paradise Italo`). Zwykły numer `bank`/`station` w takim wpisie diagnostycznym nie jest numerem źródłowym ulubionej pozycji.
+
+| Pozycja F | Bank źródłowy / stacja | Nazwa |
+| ---: | --- | --- |
+| 1 | wcześniej zapisana | The Disco Paradise Italo |
+| 2 | 1 / 1 | Radio Pure Classix |
+| 3 | 1 / 4 | Radio Italo 4 You |
+| 4 | 12 / 30 | BeRock Radio |
+| 5 | 12 / 36 | La Grosse Radio Rock Alt |
+| 6 | 13 / 18 | Daydeeeurodance |
+| 7 | 13 / 34 | Hot Dance Radio - Hits |
+
+W teście nie odnotowano programowych niedoborów PCM. Nie zastępuje to odsłuchu ani testów wielogodzinnych. Po zmianach stacji i banków zmniejszała się dostępna pamięć wewnętrzna i największy blok DMA; należy rozróżnić cache, fragmentację i możliwy wyciek w dalszej diagnostyce. Dopasowanie Artwork wymaga dalszej normalizacji wersji utworów (Time, Blizzard), aliasów wykonawców (Sam Fox) i dopisków stacji (Rofo). Nie zmieniano silnika audio ani progów buforowania.
+
+Otwarte testy: ponowny restart z wszystkimi siedmioma ulubionymi, usuwanie i zmiana kolejności, duplikaty, POWROT, oba czasy 15 s na LCD, FLAC/Vorbis/Opus w FIX3 oraz dłuższa praca z przełączaniem banków. Sam log nie potwierdza wszystkich zachowań GUI.
 
 ## Struktura komponentów
 
@@ -681,6 +760,7 @@ firmware/brookesia/
 │   │   ├── InternetRadio.cpp / .hpp
 │   │   ├── RadioEngine.cpp / .hpp
 │   │   ├── RadioServices.cpp / .hpp
+│   │   ├── RadioFavorites.hpp
 │   │   ├── RadioParsers.hpp
 │   │   ├── RadioPlaylist.hpp
 │   │   ├── RadioOggFlac.hpp
@@ -714,7 +794,8 @@ firmware/brookesia/
 | SDFileCatalog | Skanowanie i naturalne sortowanie zawartości karty |
 | SDMetadata | Metadane, formaty i obliczanie czasu utworu |
 | SDClockDigits.hpp | Bitmapy cyfr zegara odtwarzacza SD |
-| InternetRadio | GUI, wybór banków, stacje, kalendarz i zegar |
+| InternetRadio | GUI, wybór banków, stacje, ulubione, NVS ulubionych, timery UI, kalendarz i zegar |
+| RadioFavorites.hpp | Kodowanie i walidacja binarnej listy ulubionych, limity danych |
 | RadioEngine | HTTP/HTTPS, dekodowanie, niezależny PCM/I²S, ICY, Auto Recovery |
 | RadioPcmPolicy / RadioTlsGuard | Polityka buforowania i ochrona operacji HTTPS |
 | RadioArtwork / ArtworkJpeg | Wyszukiwanie okładek, cache SD, dekodowanie JPEG |
@@ -738,7 +819,7 @@ W stosunku do wcześniejszego układu projektu powiększono partycję FACTORY z 
 | factory | `0x200000` | 10 MiB |
 | storage | `0xC00000` | 6 MiB |
 
-Tablica partycji w tej kompilacji znajduje się pod `0x9000`. Dla porównania firmware V0.3 zajmował `0x836700` B (około 8,21 MiB), a V0.5b `0x8379C0` B. W V0.5b pozostawało `0x1C8640` B (około 18% partycji). Ostatnia udokumentowana udana kompilacja z SD Audio Player i zmianą FATFS: `0x84C3F0` B (8,30 MiB); wolne `0x1B3C10` B (1,70 MiB, 17%). Jest to pomiar historyczny. Log z 8 grudnia 2026 r. dla V0.2c: `0x8A7EA0` B (9 076 384 B, ok. 8,66 MiB), wolne `0x158160` B (ok. 1,34 MiB, 13%). Log z 10 grudnia dla V0.2d FIX: `0x8A9350` (9 081 680 B), wolne `0x156CB0` (13%); wzrost o 5296 B względem V0.2c. Rozmiar V0.2e nie jest jeszcze potwierdzony. Aktualny rozmiar należy kontrolować po każdej kompilacji. SPIFFS w tym logu: 5 678 875 / 5 775 761 B (98,3% wykorzystania).
+Tablica partycji w tej kompilacji znajduje się pod `0x9000`. Dla porównania firmware V0.3 zajmował `0x836700` B (około 8,21 MiB), a V0.5b `0x8379C0` B. W V0.5b pozostawało `0x1C8640` B (około 18% partycji). Ostatnia udokumentowana udana kompilacja z SD Audio Player i zmianą FATFS: `0x84C3F0` B (8,30 MiB); wolne `0x1B3C10` B (1,70 MiB, 17%). Jest to pomiar historyczny. Log z 8 grudnia 2026 r. dla V0.2c: `0x8A7EA0` B (9 076 384 B, ok. 8,66 MiB), wolne `0x158160` B (ok. 1,34 MiB, 13%). Log z 10 grudnia dla V0.2d FIX: `0x8A9350` (9 081 680 B), wolne `0x156CB0` (13%); wzrost o 5296 B względem V0.2c. Rozmiar samodzielnej V0.2e nie jest potwierdzony. Log V0.2f FIX3 z 12 grudnia: `0x8AC750` (9 094 992 B), wolne `0x1538B0` (1 390 768 B, 13,3%); weryfikacja zapisu OK, czas 96,8 s. Aktualny rozmiar należy kontrolować po każdej kompilacji. SPIFFS w tym logu: 5 678 875 / 5 775 761 B (98,3% wykorzystania).
 
 > [!WARNING]
 > Powyższy układ dotyczy zmodyfikowanego projektu, a nie wszystkich wersji fabrycznego firmware. Przed pierwszą instalacją należy wykonać kopię pełnej pamięci Flash i zweryfikować układ partycji. Samo `app-flash` nie przenosi STORAGE ani nie aktualizuje tablicy partycji.
@@ -752,7 +833,7 @@ Tablica partycji w tej kompilacji znajduje się pod `0x9000`. Dla porównania fi
 - Docelowy układ `esp32p4`, właściwa konfiguracja BSP dla `esp32_p4_wifi6_touch_lcd_7b`.
 - Komponent OpenFM w `components/OpenFM` oraz zależność `espressif/esp_audio_codec` w wersji `2.6.2` w `main/idf_component.yml` oraz zgodna wersja w `components/XiaozhiApp/idf_component.yml`. Zachowaj `dependencies.lock`.
 - Komponent `components/SDAudioPlayer` obok OpenFM, włączona obsługa LFN/UTF-8 w FATFS oraz odpowiednie dekodery plikowe. Komplet aktualnego komponentu SD V0.1f wraz z silnikiem i katalogiem z wcześniejszych rewizji.
-- Komplet `components/InternetRadio` z poprawkami do V0.2d FIX i V0.2e TEST, w tym Artwork, Ogg probe i PCM policy. Zachowaj konfigurację TLS PSRAM z powyższej sekcji oraz włączone dekodery Opus, Vorbis i Ogg simple decoder. Zachowaj wszystkie nagłówki ikon i istniejące zależności. Archiwa poprawek są przyrostowe, nie stanowią samodzielnego projektu.
+- Komplet `components/InternetRadio` z poprawkami do V0.2f Favorites Timeout FIX3, w tym Artwork, Ogg probe, PCM policy i `RadioFavorites.hpp`. Zachowaj konfigurację TLS PSRAM z powyższej sekcji oraz włączone dekodery Opus, Vorbis i Ogg simple decoder. Zachowaj wszystkie nagłówki ikon i istniejące zależności. Archiwa poprawek są przyrostowe, nie stanowią samodzielnego projektu.
 - Włączona obsługa dekodera TS i AAC w konfiguracji ESP Audio Codec; zachowane ustawienia fabrycznego BSP.
 - Partycja aplikacji wystarczająca dla aktualnego firmware.
 - Aktualny `board_codec.c` z obsługą głośności systemowej z etapu V0.6 oraz `CMakeLists.txt` komponentu OpenFM z etapu V0.6g (m.in. zależności `esp_driver_pcnt`, `esp_timer`, `esp_driver_gpio`, `esp_http_client`, `json`, `mbedtls`).
@@ -795,10 +876,10 @@ Zapis monitoringu z datą i godziną rozpoczęcia:
 
 ```powershell
 New-Item -ItemType Directory -Force -Path ".\LOGS" | Out-Null
-idf.py -p COM4 monitor 2>&1 | Tee-Object -FilePath ".\LOGS\InternetRadio_V02e_$(Get-Date -Format 'yyyy-MM-dd_HH-mm-ss').txt"
+idf.py -p COM4 monitor 2>&1 | Tee-Object -FilePath ".\LOGS\InternetRadio_V02f_FIX3_$(Get-Date -Format 'yyyy-MM-dd_HH-mm-ss').txt"
 ```
 
-### Aktualizacja InternetRadio V0.2e
+### Aktualizacja InternetRadio V0.2f FIX3
 
 Archiwa przyrostowe należy stosować kolejno na kompletnej wersji V0.2c UI DIAG FIX z konfiguracją TLS PSRAM:
 
@@ -806,16 +887,17 @@ Archiwa przyrostowe należy stosować kolejno na kompletnej wersji V0.2c UI DIAG
 | --- | --- |
 | `InternetRadio_V0.2d_Artwork_Diagnostics_FIX.zip` | InternetRadio.cpp, RadioArtwork.cpp, RadioArtwork.hpp |
 | `InternetRadio_V0.2e_Buffer_Diagnostics_TEST.zip` | InternetRadio.cpp, RadioEngine.cpp, RadioEngine.hpp |
+| `InternetRadio_V0.2f_Favorites_Timeout_FIX3.zip` | InternetRadio.cpp, InternetRadio.hpp, RadioFavorites.hpp (zawiera wcześniejsze poprawki V0.2f) |
 
-Po rozpakowaniu obu aktualizacji zachowaj pozostałe pliki. W PowerShell w katalogu `brookesia`:
+Po rozpakowaniu aktualizacji w powyższej kolejności zachowaj pozostałe pliki. W PowerShell w katalogu `brookesia`:
 
 ```powershell
-$files = "InternetRadio.cpp", "RadioArtwork.cpp", "RadioArtwork.hpp", "RadioEngine.cpp", "RadioEngine.hpp"
+$files = "InternetRadio.cpp", "InternetRadio.hpp", "RadioFavorites.hpp", "RadioArtwork.cpp", "RadioArtwork.hpp", "RadioEngine.cpp", "RadioEngine.hpp"
 foreach ($file in $files) {
     (Get-Item "components\InternetRadio\$file").LastWriteTime = Get-Date
 }
 idf.py build
-idf.py -p COM4 app-flash monitor 2>&1 | Tee-Object -FilePath "InternetRadio_V02e_BufferDiag_$(Get-Date -Format 'yyyy-MM-dd_HH-mm-ss').txt"
+idf.py -p COM4 app-flash monitor 2>&1 | Tee-Object -FilePath "InternetRadio_V02f_FIX3_$(Get-Date -Format 'yyyy-MM-dd_HH-mm-ss').txt"
 ```
 
 Przy samej podmianie tych plików nie jest wymagane `fullclean` ani `reconfigure`. Wgraj firmware dopiero po poprawnym zakończeniu kompilacji.
@@ -858,7 +940,7 @@ W przypadku SD Audio Player szukaj komunikatów `SD_AUDIO` dotyczących otwieran
 
 ### Diagnostyka InternetRadio i czas systemowy
 
-W monitorze `idf.py -p COM4 monitor` szukaj `INET_RADIO`, `INET_ARTWORK`, `INET_SERVICES`, `AUD_Dec_Parse`. Aktualne logi obejmują `[STATS]`, `[PCM BUFFER]`, `[MEM]`, `[ARTWORK MEM]`, `[ARTWORK GUARD]`, `[ARTWORK RESERVE]`, `[UI LIST]` oraz wartości high water mark stosów. Przykładowe komunikaty:
+W monitorze `idf.py -p COM4 monitor` szukaj `INET_RADIO`, `INET_ARTWORK`, `INET_SERVICES`, `AUD_Dec_Parse`. Aktualne logi obejmują `[STATS]`, `[PCM BUFFER]`, `[MEM]`, `[ARTWORK MEM]`, `[ARTWORK GUARD]`, `[ARTWORK RESERVE]`, `[UI LIST]`, `[FAVORITES]`, `[SELECT]` oraz wartości high water mark stosów. Przykładowe komunikaty:
 
 ```text
 INET_RADIO: HTTP status 200, type=audio/ogg, ICY interval=0
@@ -885,7 +967,7 @@ Fabryczny zegar launchera może mieć ustawienie `CST-8` (UTC+8). Dla Polski w f
 - [ ] Długotrwałe testy odporności na utratę sieci i zmianę stacji.
 - [ ] Stereofoniczne wskaźniki VU Meter i analizator FFT.
 - [ ] Obsługa pilota IR (planowane GPIO5).
-- [ ] Zapamiętywanie ostatniej stacji, ulubione i wyszukiwanie.
+- [ ] OpenFM: zapamiętywanie ostatniej stacji, ulubione i wyszukiwanie.
 - [x] Osobny SD Audio Player i potwierdzony odsłuch plików z microSD.
 - [x] Implementacja metadanych ID3 / FLAC, nawigacji po folderach i plikach oraz paska postępu.
 - [x] Zmiana konfiguracji FATFS dla długich nazw i UTF-8; udana kompilacja.
@@ -904,7 +986,9 @@ Fabryczny zegar launchera może mieć ustawienie `CST-8` (UTC+8). Dla Polski w f
 - [x] Czterowierszowa diagnostyka, przewijanie URL.
 - [x] V0.2d FIX: kolorowe liczniki Artwork, dynamiczne statusy i czas AVG; test sprzętowy.
 - [x] V0.2e TEST: rozszerzona kolorowa diagnostyka buforów, PRE i SUM – kod przygotowany.
-- [ ] Odbiór sprzętowy V0.2e, czytelność całego wiersza i poprawność wartości PRE/SUM.
+- [ ] Szczegółowa weryfikacja kolorów i wartości PRE/SUM na LCD (diagnostyka V0.2e zachowana w V0.2f).
+- [x] V0.2f: wspólna lista ulubionych, trwały zapis NVS, F+, zarządzanie listą, POWROT i timery 15 s; test dodawania z różnych banków i odtwarzania z F.
+- [ ] V0.2f: pełny odbiór zarządzania ulubionymi, trwałości wszystkich pozycji po restarcie i timerów UI.
 - [ ] Trwały cache 2000 utworów i 500 wykonawców, raport liczników UART, szybszy cache SD.
 - [ ] Aliasy, normalizacja wersji i roku, filtrowanie reklam, skrócone tytuły, szybsze okładki rezerwowe i dodatkowe źródło Artwork.
 - [ ] Analiza ponownego buforowania New Clear Radio i The Hit Man Radio oraz diagnostyka fragmentacji pamięci.
@@ -971,7 +1055,11 @@ Fabryczny zegar launchera może mieć ustawienie `CST-8` (UTC+8). Dla Polski w f
 | V0.2c TLS PSRAM | Globalna zmiana alokacji mbedTLS; 227 operacji HTTPS Artwork w dwóch logach bez restartów |
 | V0.2d | Artwork Diagnostics TEST: kolorowe liczniki ART/T/A/SD/E, statusy i AVG zamiast czasu AUDIO |
 | V0.2d FIX | Poprawka typu LVGL `LV_PART_MAIN`; udana kompilacja, flash i test banku 1 (10.12.2026) |
-| V0.2e | Buffer Diagnostics TEST: kolorowy MIN/SR, RX, PCM, MIN, PRE i SUM; bez zmian algorytmu audio; odbiór sprzętowy oczekuje |
+| V0.2e | Buffer Diagnostics TEST: kolorowy MIN/SR, RX, PCM, MIN, PRE i SUM; bez zmian algorytmu audio; diagnostyka zachowana w V0.2f |
+| V0.2f | Favorites TEST: wspólny bank F, F+, lista ulubionych, zapis NVS, usuwanie i zmiana kolejności; zamiana B+/B− |
+| V0.2f Layout FIX | Przywrócenie wysokości klawiatury 49% |
+| V0.2f Layout FIX2 | Identyczne wymiary przycisków list, przycisk POWROT |
+| V0.2f Timeout FIX3 | Wygaszanie komunikatów i anulowanie wyboru banku po 15 s; test sprzętowy 12.12.2026: ulubione z różnych banków, 36 startów PCM, brak zarejestrowanych przerw PCM |
 
 ## Źródła i komponenty zewnętrzne
 
