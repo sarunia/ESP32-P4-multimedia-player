@@ -89,6 +89,7 @@ uint32_t currentVersion = 0;
 // Blokada sekcji krytycznej chroni wspólne bufory i numer wersji przed
 // równoczesnym dostępem zadania pobierania HLS i zadania obsługi ekranu.
 portMUX_TYPE metadataMux = portMUX_INITIALIZER_UNLOCKED;
+DiagnosticInfo diag_snapshot;
 
 /**
  * @brief Odczytuje 32-bitową liczbę „synchsafe” z czterech bajtów.
@@ -426,7 +427,7 @@ void reset() {
   metaPackets=pesStarts=pesBad=id3Headers=pesPayloadBytes=0;
   syncMatch=0;firstPesPreview=false;
   portENTER_CRITICAL(&metadataMux);
-  currentArtist[0]=0;currentTitle[0]=0;++currentVersion;
+  currentArtist[0]=0;currentTitle[0]=0;++currentVersion;diag_snapshot=DiagnosticInfo{};
   portEXIT_CRITICAL(&metadataMux);
 }
 
@@ -482,6 +483,14 @@ bool snapshot(std::string& artist,std::string& title,uint32_t& version) {
  * ID3_headers  - liczba wykrytych sygnatur/nagłówków ID3;
  * tagi         - liczba przetworzonych kompletnych tagów ID3.
  */
+void publish_diagnostics(){
+  portENTER_CRITICAL(&metadataMux);
+  diag_snapshot={packetCount,tagCount,pesStarts,pesBad,pmtPid,metaPid};
+  portEXIT_CRITICAL(&metadataMux);
+}
+DiagnosticInfo diagnostic_snapshot(){
+  portENTER_CRITICAL(&metadataMux);auto d=diag_snapshot;portEXIT_CRITICAL(&metadataMux);return d;
+}
 void diagnostics() {
   printf("[ID3] TS=%lu PMT=0x%X PID=0x%X pakiety_meta=%lu PES=%lu PES_bad=%lu bajty_PES=%lu ID3_headers=%lu tagi=%lu\n",
     (unsigned long)packetCount,pmtPid,metaPid,(unsigned long)metaPackets,

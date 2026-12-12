@@ -23,6 +23,7 @@
 #include "esp_crt_bundle.h"
 #include "esp_http_client.h"
 #include "esp_heap_caps.h"
+#include "esp_wifi.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -45,6 +46,43 @@ std::atomic<bool> s_stop{false};
 std::atomic<State> s_state{State::STOPPED};
 std::atomic<uint32_t> s_ts_kbps{0};
 std::mutex s_segment_mutex;
+std::mutex s_diag_mutex;
+Diagnostics s_diag{};
+std::mutex s_level_mutex;
+LevelWindow s_level_window;
+LevelInfo s_levels{};
+void reset_levels(uint32_t rate=0) {
+    s_level_window.reset(rate);
+    std::lock_guard<std::mutex> g(s_level_mutex);s_levels=LevelInfo{};
+}
+void publish_levels(const uint32_t peaks[2], bool window_changed) {
+    const auto window=window_changed?s_level_window.snapshot():LevelInfo{};
+    std::lock_guard<std::mutex> g(s_level_mutex);
+    if(window_changed)s_levels.frames=window.frames;
+    for(unsigned c=0;c<2;++c){if(window_changed){s_levels.rms[c]=window.rms[c];s_levels.window_peak[c]=window.window_peak[c];}s_levels.peak[c]=std::max(s_levels.peak[c],peaks[c]);}
+}
+void log_levels() {
+    LevelInfo v;
+    {std::lock_guard<std::mutex> g(s_level_mutex);v=s_levels;}
+    if(!v.frames)return;
+    char rms[2][24],peak[2][24],crest[2][24];
+    for(unsigned c=0;c<2;++c){
+        if(v.rms[c])snprintf(rms[c],sizeof(rms[c]),"%.2f",level_dbfs(v.rms[c]));else snprintf(rms[c],sizeof(rms[c]),"-inf");
+        if(v.window_peak[c])snprintf(peak[c],sizeof(peak[c]),"%.2f",level_dbfs(v.window_peak[c]));else snprintf(peak[c],sizeof(peak[c]),"-inf");
+        if(v.rms[c]&&v.window_peak[c])snprintf(crest[c],sizeof(crest[c]),"%.2f",level_dbfs(v.window_peak[c])-level_dbfs(v.rms[c]));else snprintf(crest[c],sizeof(crest[c]),"--");
+    }
+    ESP_LOGI(TAG,"[LEVEL] RMS150 dBFS L=%s R=%s | PEAK150 dBFS L=%s R=%s | CREST dB L=%s R=%s | frames=%lu",rms[0],rms[1],peak[0],peak[1],crest[0],crest[1],(unsigned long)v.frames);
+}
+void sample_queue(unsigned n) {
+    std::lock_guard<std::mutex> g(s_diag_mutex);
+    if(s_diag.first_pcm_us) {s_diag.queue_min=std::min<uint32_t>(s_diag.queue_min,n); ++s_diag.queue_samples; s_diag.queue_sum+=n;}
+}
+void account_queue(uint32_t duration,bool add) {
+    std::lock_guard<std::mutex> g(s_diag_mutex);
+    if(add)++s_diag.queue_count;else if(s_diag.queue_count)--s_diag.queue_count;
+    if(duration) {if(add)s_diag.queue_ms+=duration;else s_diag.queue_ms-=std::min(s_diag.queue_ms,duration);}
+    else {if(add)++s_diag.queue_unknown;else if(s_diag.queue_unknown)--s_diag.queue_unknown;}
+}
 SegmentInfo s_segment_info{0, 0, -1};
 // Sample rate and PCM bits are published together in one 32-bit atomic.
 std::atomic<uint32_t> s_pcm_format{0};
@@ -81,6 +119,10 @@ esp_err_t http_event(esp_http_client_event_t *event)
 
 bool http_request(const std::string &url, HttpBody &context, int *http_status = nullptr)
 {
+    struct HttpActivity {
+        HttpActivity(){std::lock_guard<std::mutex> g(s_diag_mutex);s_diag.http_busy=true;}
+        ~HttpActivity(){std::lock_guard<std::mutex> g(s_diag_mutex);s_diag.http_busy=false;}
+    } activity;
     esp_http_client_config_t config{};
     config.url = url.c_str();
     config.timeout_ms = 12000;
@@ -91,7 +133,10 @@ bool http_request(const std::string &url, HttpBody &context, int *http_status = 
     config.crt_bundle_attach = esp_crt_bundle_attach;
     config.keep_alive_enable = true;
     esp_http_client_handle_t client = esp_http_client_init(&config);
-    if (!client) return false;
+    if (!client) {
+        std::lock_guard<std::mutex> g(s_diag_mutex); ++s_diag.errors;
+        if(http_status){s_diag.http_status=0;s_diag.tls_known=false;}return false;
+    }
 
     esp_http_client_set_header(client, "User-Agent", "OpenFM-ESP32P4/0.3");
     esp_http_client_set_header(client, "Accept", "*/*");
@@ -99,6 +144,15 @@ bool http_request(const std::string &url, HttpBody &context, int *http_status = 
     int status = esp_http_client_get_status_code(client);
     esp_http_client_cleanup(client);
     if (http_status) *http_status = status;
+    if(!s_stop.load()) {
+        std::lock_guard<std::mutex> g(s_diag_mutex);
+        if(http_status){
+            s_diag.http_status=status>0?static_cast<uint32_t>(status):0;
+            s_diag.tls_known=url.compare(0,8,"https://")==0 && status>0;
+            s_diag.tls_ok=s_diag.tls_known;
+        }
+        if(context.overflow || err!=ESP_OK || (status!=200 && status!=206) || !context.used) ++s_diag.errors;
+    }
     if (s_stop.load()) return false;
     if (context.overflow || err != ESP_OK || (status != 200 && status != 206)) {
         ESP_LOGW(TAG, "HTTP request failed: err=%s status=%d", esp_err_to_name(err), status);
@@ -260,6 +314,7 @@ static uint32_t dac_underruns = 0;
 static int32_t dac_gain = 0;
 static uint32_t dac_diag_frames = 0;
 static uint32_t dac_diag_peak = 0;
+static int64_t dac_tx_report_us=0;
 // PCNT reads back the pad input path; it is not an analog measurement.
 struct PadCounter {
     gpio_num_t pin;
@@ -308,6 +363,13 @@ static void pad_report()
         if (e == ESP_OK) {
             ESP_LOGI(TAG, "PCNT GPIO%d: edges=%d window=%lld us rate=%lld Hz", (int)p.pin, count,
                      (long long)elapsed, (long long)((int64_t)count * 1000000 / elapsed));
+            {
+                std::lock_guard<std::mutex> g(s_diag_mutex);
+                const uint32_t hz=static_cast<uint32_t>(std::max<int64_t>(0,(int64_t)count*1000000/elapsed));
+                if(p.pin==GPIO_NUM_2){s_diag.bck_hz=hz;s_diag.bck_valid=true;}
+                else if(p.pin==GPIO_NUM_3){s_diag.lrck_hz=hz;s_diag.lrck_valid=true;}
+                else if(p.pin==GPIO_NUM_4){s_diag.din_edges=hz;s_diag.din_valid=true;}
+            }
             (void)pcnt_unit_clear_count(p.unit);
         } else ESP_LOGW(TAG, "PCNT GPIO%d read: %s", (int)p.pin, esp_err_to_name(e));
     }
@@ -330,6 +392,7 @@ static bool IRAM_ATTR dac_overflow(i2s_chan_handle_t, i2s_event_data_t *, void *
 }
 void dac_close()
 {
+    reset_levels();
     for (auto &p : pad_counts) pad_counter_close(p);
     if (!dac_tx) return;
     if (dac_enabled) (void)i2s_channel_disable(dac_tx);
@@ -342,7 +405,9 @@ void dac_close()
     dac_gain = 0;
     dac_diag_frames = 0;
     dac_diag_peak = 0;
+    {std::lock_guard<std::mutex> g(s_diag_mutex);s_diag.bck_valid=s_diag.lrck_valid=s_diag.din_valid=false;s_diag.tx_bps=0;}
 }
+
 esp_err_t dac_open(uint32_t rate)
 {
     dac_close();
@@ -396,6 +461,8 @@ esp_err_t dac_open(uint32_t rate)
         ESP_LOGI(TAG, "PCNT GPIO%d start: %s", (int)p.pin, esp_err_to_name(e));
     }
     pad_epoch_us = esp_timer_get_time();
+    dac_tx_report_us=pad_epoch_us;
+    {std::lock_guard<std::mutex> g(s_diag_mutex);s_diag.bck_valid=s_diag.lrck_valid=s_diag.din_valid=false;s_diag.tx_bps=0;}
     ESP_LOGI(TAG, "V0.6g PCM5102A: I2S0, %lu Hz, stereo 16-bit Philips, BCK=2 WS=3 DOUT=4, no MCLK", (unsigned long)rate);
     ESP_LOGI(TAG, "Expected clocks: BCK=%lu Hz LRCK=%lu Hz", (unsigned long)rate * 32UL, (unsigned long)rate);
     gpio_dump_io_configuration(stdout, (1ULL << 2) | (1ULL << 3) | (1ULL << 4));
@@ -415,21 +482,27 @@ bool write_pcm(const uint8_t *pcm, uint32_t bytes, esp_audio_simple_dec_handle_t
     if (!dac_enabled || info.sample_rate != active_rate) {
         esp_err_t err = dac_open(info.sample_rate);
         if (err != ESP_OK) {
+            {std::lock_guard<std::mutex> g(s_diag_mutex);++s_diag.i2s_errors;}
             ESP_LOGE(TAG, "PCM5102A I2S setup failed: %s", esp_err_to_name(err));
             return false;
         }
     }
     if (active_rate != info.sample_rate || active_bits != info.bits_per_sample || active_channels != info.channel) {
+        reset_levels(info.sample_rate);
         active_rate = info.sample_rate;
         active_bits = info.bits_per_sample;
         active_channels = info.channel;
         s_pcm_format.store((active_rate << 8) | active_bits);
+        {std::lock_guard<std::mutex> g(s_diag_mutex);s_diag.channels=active_channels;}
         ESP_LOGI(TAG, "Decoder PCM: %lu Hz, %u bit, %u ch", (unsigned long)active_rate, active_bits, active_channels);
     }
     // Scale in high precision, then quantize to signed 16-bit stereo.
     int16_t out[128 * 2];
     size_t pos = 0;
+    uint32_t peaks[2]={0,0};
+    uint32_t source[2]={0,0};
     while (pos < bytes && !s_stop.load()) {
+        bool window_changed=false;
         const size_t frames = std::min<size_t>(128, (bytes - pos) / frame_bytes);
         const int vol = s_muted.load() ? 0 : std::max(0, std::min(100, board_codec_volume_get()));
         // Quadratic amplitude taper, Q16; 0 = mute, 100 = exact unity.
@@ -444,11 +517,15 @@ bool write_pcm(const uint8_t *pcm, uint32_t bytes, esp_audio_simple_dec_handle_t
                 int32_t sample;
                 if (sample_bytes == 2) { int16_t v; memcpy(&v, src, 2); sample = (int32_t)v * 65536; }
                 else memcpy(&sample, src, 4);
+                const uint32_t source_peak=static_cast<uint32_t>((sample<0?-(int64_t)sample:(int64_t)sample)>>16);
+                peaks[ch]=std::max(peaks[ch],source_peak);
+                source[ch]=source_peak;
                 out[2*f + ch] = (int16_t)((int64_t)sample * dac_gain / 4294967296LL);
                 const int64_t vout = out[2*f + ch];
                 const uint32_t magnitude = (uint32_t)(vout < 0 ? -vout : vout);
                 dac_diag_peak = std::max(dac_diag_peak, magnitude);
             }
+            if(s_level_window.add(source[0],source[1]))window_changed=true;
         }
         size_t sent = 0;
         const size_t len = frames * 2 * sizeof(int16_t);
@@ -456,6 +533,7 @@ bool write_pcm(const uint8_t *pcm, uint32_t bytes, esp_audio_simple_dec_handle_t
             size_t n = 0;
             const esp_err_t err = i2s_channel_write(dac_tx, reinterpret_cast<uint8_t *>(out) + sent, len - sent, &n, 1000);
             if (err != ESP_OK || !n || n > len - sent) {
+                {std::lock_guard<std::mutex> g(s_diag_mutex);++s_diag.i2s_errors;}
                 ESP_LOGE(TAG, "PCM5102A write failed: %s (%u bytes)", esp_err_to_name(err), (unsigned)n);
                 return false;
             }
@@ -464,10 +542,26 @@ bool write_pcm(const uint8_t *pcm, uint32_t bytes, esp_audio_simple_dec_handle_t
         if (sent != len) return false;
         pos += frames * frame_bytes;
         dac_diag_frames += (uint32_t)frames;
+        int64_t first_ms=-1;
+        {std::lock_guard<std::mutex> g(s_diag_mutex);
+         if(!s_diag.first_pcm_us){s_diag.first_pcm_us=esp_timer_get_time();first_ms=(s_diag.first_pcm_us-s_diag.started_us)/1000;}
+         s_diag.audio_us+=static_cast<uint64_t>(frames)*1000000ULL/active_rate;}
+        if(first_ms>=0)ESP_LOGI(TAG,"[FIRST PCM] start=%lld ms rate=%lu bits=%u channels=%u",(long long)first_ms,(unsigned long)active_rate,(unsigned)active_bits,(unsigned)active_channels);
+        publish_levels(peaks,window_changed);peaks[0]=peaks[1]=0;
         if (dac_diag_frames >= active_rate) {
             ESP_LOGI(TAG, "PCM5102A TX: vol=%d%% peak=%lu frames=%lu", vol,
                      (unsigned long)dac_diag_peak, (unsigned long)dac_diag_frames);
+            log_levels();
             pad_report();
+            {
+                const int64_t now=esp_timer_get_time(), dt=now-dac_tx_report_us;
+                const auto stack_free=uxTaskGetStackHighWaterMark(nullptr);
+                std::lock_guard<std::mutex> g(s_diag_mutex);
+                s_diag.tx_bps=dt>0?static_cast<uint32_t>(static_cast<uint64_t>(dac_diag_frames)*4000000ULL/dt):0;
+                s_diag.audio_stack=stack_free;
+                dac_tx_report_us=now;
+            }
+            sample_queue(buffered_segments());
             dac_diag_frames = 0;
             dac_diag_peak = 0;
         }
@@ -557,13 +651,30 @@ void network_loop(NetworkContext &ctx)
     int64_t last = -1;
     unsigned failures = 0;
     std::string media_url;
+    bool resolved_once=false;
+    int64_t next_rssi_us=0;
     while (!s_stop.load() && !ctx.cancel.load()) {
         if (uxQueueSpacesAvailable(ctx.queue) == 0) {
+            const int64_t now=esp_timer_get_time();
+            if(now>=next_rssi_us){
+                const auto d=diagnostics();
+                // No Wi-Fi scan; only query the associated AP when there is plenty of HLS reserve.
+                if(d.queue_count==4 && !d.queue_unknown && d.queue_ms>=8000){
+                    wifi_ap_record_t ap{};
+                    const esp_err_t err=esp_wifi_sta_get_ap_info(&ap);
+                    const int rssi=ap.rssi;
+                    const bool ok=err==ESP_OK && rssi<0 && rssi>=-127;
+                    {std::lock_guard<std::mutex> g(s_diag_mutex);s_diag.rssi_valid=ok;s_diag.rssi=ok?rssi:0;s_diag.rssi_sample_us=esp_timer_get_time();}
+                    next_rssi_us=esp_timer_get_time()+(ok?5000000LL:30000000LL);
+                }
+            }
             vTaskDelay(pdMS_TO_TICKS(80));
             continue;
         }
         if (media_url.empty()) {
             std::string master;
+            if(resolved_once){std::lock_guard<std::mutex> g(s_diag_mutex);++s_diag.recoveries;}
+            resolved_once=true;
             if (!resolve_channel(ctx.channel, master) || !get_media_url(master, media_url)) {
                 media_url.clear();
                 if (++failures >= 8) return;
@@ -600,7 +711,9 @@ void network_loop(NetworkContext &ctx)
             HttpBody body{{}, MAX_SEGMENT, seg.data};
             int http_status = 0;
             const TickType_t download_started = xTaskGetTickCount();
-            if (!http_request(list.segments[i], body, &http_status) || body.used < 188 || seg.data[0] != 0x47) {
+            const bool http_ok=http_request(list.segments[i], body, &http_status);
+            if (!http_ok || body.used < 188 || seg.data[0] != 0x47) {
+                if(http_ok){std::lock_guard<std::mutex> g(s_diag_mutex);++s_diag.errors;}
                 free(seg.data);
                 if (s_stop.load() || ctx.cancel.load()) return;
                 ESP_LOGW(TAG, "Segment %lld unavailable (HTTP %d); refreshing live playlist", static_cast<long long>(seq), http_status);
@@ -617,11 +730,23 @@ void network_loop(NetworkContext &ctx)
                 s_segment_info.sequence = seq;
             }
             const unsigned download_ms = static_cast<unsigned>((xTaskGetTickCount() - download_started) * portTICK_PERIOD_MS);
+            {
+                const auto stack_free=uxTaskGetStackHighWaterMark(nullptr);
+                std::lock_guard<std::mutex> g(s_diag_mutex);
+                s_diag.download_ms=download_ms;s_diag.duration_ms=seg.duration_ms;
+                s_diag.max_ms=std::max<uint32_t>(s_diag.max_ms, static_cast<uint32_t>(download_ms));s_diag.download_sum_ms+=download_ms;
+                s_diag.total_bytes+=seg.size;++s_diag.downloaded;
+                s_diag.last_bytes=static_cast<uint32_t>(seg.size);s_diag.last_sequence=seq;
+                s_diag.rx_kbps=download_ms?static_cast<uint32_t>(seg.size*8ULL/download_ms):0;
+                s_diag.net_stack=stack_free;
+            }
+            // Reserve accounting before publication: consumer may receive immediately.
+            account_queue(seg.duration_ms,true);
             bool sent = false;
             while ((!s_stop.load() && !ctx.cancel.load())) {
                 if (xQueueSend(ctx.queue, &seg, pdMS_TO_TICKS(100)) == pdTRUE) { sent = true; break; }
             }
-            if (!sent) { free(seg.data); return; }
+            if (!sent) { account_queue(seg.duration_ms,false); free(seg.data); return; }
             last = seq;
             failures = 0;
             s_buffered.store(uxQueueMessagesWaiting(ctx.queue));
@@ -716,12 +841,15 @@ void worker(void *arg)
                 if (ctx.done.load()) break;
                 if (!buffering) {
                     buffering = true;
-                    if (played) ++s_rebuffers;
+                    reset_levels(active_rate);
+                    if (played) {++s_rebuffers;sample_queue(0);}
                     s_state.store(State::CONNECTING);
                     ESP_LOGW(TAG, "HLS rebuffer #%u", s_rebuffers.load());
                 }
                 continue;
             }
+            account_queue(seg.duration_ms,false);
+            sample_queue(uxQueueMessagesWaiting(queue));
             if (buffering) {
                 buffering = false;
                 underruns = __atomic_load_n(&dac_underruns, __ATOMIC_RELAXED);
@@ -730,22 +858,26 @@ void worker(void *arg)
             }
             s_buffered.store(uxQueueMessagesWaiting(queue));
             if (previous >= 0 && seg.sequence != previous + 1) {
+                {std::lock_guard<std::mutex> g(s_diag_mutex);++s_diag.gaps;}
                 ESP_LOGW(TAG, "HLS sequence discontinuity");
+                reset_levels(active_rate);
                 OpenFmMetadata::reset();
                 esp_audio_simple_dec_close(decoder);
                 decoder = nullptr;
                 if (esp_audio_simple_dec_open(&dec_cfg, &decoder) != ESP_AUDIO_ERR_OK || !decoder) {
-                    free(seg.data); decode_failed = true; break;
+                    free(seg.data); decode_failed = true; {std::lock_guard<std::mutex> g(s_diag_mutex);++s_diag.decoder_errors;} break;
                 }
             }
             // Match ESP32-S3: full MPEG-TS bytes divided by EXTINF duration.
             // Publish at consumption time, not when a future segment is downloaded.
             s_ts_kbps.store(seg.duration_ms >= 500
                 ? static_cast<uint32_t>(static_cast<uint64_t>(seg.size) * 8ULL / seg.duration_ms) : 0);
+            const uint32_t i2s_before=diagnostics().i2s_errors;
             const bool ok = decode_segment(decoder, seg.data, seg.size, active_rate, active_bits, active_channels);
             previous = seg.sequence;
             free(seg.data);
-            if (!ok) { if (!s_stop.load()) decode_failed = true; break; }
+            OpenFmMetadata::publish_diagnostics();
+            if (!ok) { if (!s_stop.load()) {decode_failed = true;std::lock_guard<std::mutex> g(s_diag_mutex);if(s_diag.i2s_errors==i2s_before)++s_diag.decoder_errors;} break; }
             played = true;
             s_buffered.store(uxQueueMessagesWaiting(queue));
             const uint32_t now = __atomic_load_n(&dac_underruns, __ATOMIC_RELAXED);
@@ -757,7 +889,7 @@ void worker(void *arg)
         ctx.cancel.store(true);
         while (!ctx.done.load()) vTaskDelay(pdMS_TO_TICKS(50));
         Segment leftover{};
-        while (xQueueReceive(queue, &leftover, 0) == pdTRUE) free(leftover.data);
+        while (xQueueReceive(queue, &leftover, 0) == pdTRUE) {account_queue(leftover.duration_ms,false);free(leftover.data);}
         vQueueDelete(queue);
         s_buffered.store(0);
         if (decode_failed) ESP_LOGE(TAG, "Audio decoding stopped after error");
@@ -787,6 +919,8 @@ bool start(uint16_t channel_id)
         s_segment_info = {0, 0, -1};
     }
     s_pcm_format.store(0);
+    {std::lock_guard<std::mutex> g(s_diag_mutex);s_diag=Diagnostics{};s_diag.started_us=esp_timer_get_time();}
+    reset_levels();
     OpenFmMetadata::reset();
     auto *arg = static_cast<uint16_t *>(malloc(sizeof(uint16_t)));
     if (!arg) { s_state.store(State::ERROR); s_running.store(false); return false; }
@@ -826,6 +960,8 @@ SegmentInfo segment_info()
     return s_segment_info;
 }
 
+Diagnostics diagnostics(){std::lock_guard<std::mutex> g(s_diag_mutex);return s_diag;}
+LevelInfo take_levels(){std::lock_guard<std::mutex> g(s_level_mutex);const auto out=s_levels;s_levels.peak[0]=s_levels.peak[1]=0;return out;}
 const char *state_text()
 {
     switch (state()) {
