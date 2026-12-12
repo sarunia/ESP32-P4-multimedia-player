@@ -34,7 +34,7 @@ Podgląd zestawu trzech ikon. Każda ma 112 × 112 px, format LVGL ARGB8888 i pr
 
 ### InternetRadio V0.2f FIX3 – ekran odtwarzania (12 grudnia 2026 r.)
 
-[![InternetRadio – ESP32-P4 Multimedia Player](pictures/20261212_130316.jpg)](pictures/20261212_130316.jpg)
+[![InternetRadio – ESP32-P4 Multimedia Player](pictures/20261212_130326.jpg)](pictures/20261212_130326.jpg)
 
 Kliknięcie fotografii otwiera plik w pełnej rozdzielczości. Ścieżki są względne wobec głównego katalogu repozytorium. Fotografie dokumentują poszczególne etapy rozwoju, więc mogą przedstawiać wcześniejsze wersje GUI.
 
@@ -414,7 +414,7 @@ LISTA STACJI / INFO       HH:MM:SS
 
 ### Lista ulubionych – V0.2f FIX3
 
-[![InternetRadio – lista ulubionych i przyciski zarządzania](pictures/20261212_130326.jpg)](pictures/20261212_130326.jpg)
+[![InternetRadio – lista ulubionych i przyciski zarządzania](pictures/20261212_130316.jpg)](pictures/20261212_130316.jpg)
 
 Fotografia ekranu listy ulubionych z 12 grudnia 2026 r. Kliknięcie otwiera zdjęcie w pełnej rozdzielczości.
 
