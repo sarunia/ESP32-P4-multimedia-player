@@ -17,5 +17,7 @@ struct Info {std::string artist,title,format,status="Gotowy";uint32_t rate=0,bit
     uint32_t network_kbps=0, session_seconds=0, audio_seconds=0;
     bool network_sample_valid=false;
 };
-bool start(const std::string&);void stop();void mute(bool);bool running();Info info();
+bool start(const std::string&);
+// Opt-in for RadioBrowser; other callers keep internal stacks.
+bool start_with_psram(const std::string&);void stop();void mute(bool);bool running();Info info();
 }

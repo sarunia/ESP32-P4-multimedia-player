@@ -230,7 +230,7 @@ bool RadioBrowser::run() {
     browser_artwork::reset_diagnostics();
     _active_favorite=false;_playing={};std::vector<browser_api::Station>().swap(_favorites);load_favorites();
     _search_pending=false;_search_launch_pending=false;_search_cancelled=false;_search_prepared=false;_mem_check_pending=false;_page_backup.clear();_page_history.clear();_quiet_since=0;_queued_query={};std::vector<unsigned>().swap(_page_offsets);_has_next=false;_last_query={};_saved_filter={};_click_uuid.clear();
-    ESP_LOGI("RADIO_BROWSER","V0.1 FIX14a - Extended Search Presets TEST");rb_mem("app open");
+    ESP_LOGI("RADIO_BROWSER","V0.1 FIX15 - Extended PSRAM & Memory Fragmentation Protection TEST");rb_mem("app open");
     _paused=false; _muted=false; _exit_requested=false; _pending=false;_fallback_attempted=false;_had_pcm=false;  
     _favorite_notice_active=false;_favorite_notice_started=0;
     _station=0; _highlight=0; _view=View::Info; _number_len=0; _number[0]=0; _clock_last[0]=0;_weather_icon_last.clear();
@@ -1532,7 +1532,7 @@ void RadioBrowser::status_timer_cb(lv_timer_t*t){
             s->_pending=false;s->_recovery_resume_at=0;const auto* active=s->active_station();if(!active)return;
             ESP_LOGI("RADIO_BROWSER","[SELECT] station=%u favorite=%d uuid=%s",(unsigned)(s->_station+1),int(s->_active_favorite),active->uuid.c_str());
             s->_play_started=lv_tick_get();s->_first_pcm_ms=0;
-            const bool started=radio_engine::start(active->url);
+            const bool started=radio_engine::start_with_psram(active->url);
             if(recovered)ESP_LOGI("RADIO_BROWSER","[RECOVERY] resume start=%d",int(started));
             if(!started)set_text(s->_status_label,"Blad uruchomienia silnika");
             // CLICK disabled for FIX4 diagnostics.

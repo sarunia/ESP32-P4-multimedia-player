@@ -1,5 +1,6 @@
 #include "BrowserArtwork.hpp"
 #include "RadioTlsGuard.hpp"
+#include "RadioExternalWorker.hpp"
 #include "ArtworkJpeg.h"
 #include "esp_http_client.h"
 #include "esp_crt_bundle.h"
@@ -56,7 +57,6 @@ std::mutex mutex;
 std::string wanted,artist,title;
 uint64_t generation=0, completed=0, shown=0;
 bool worker_active=false, enabled=false, paused_for_catalog=false;
-bool guard_retry=false;
 Pixels ready,preview;
 uint64_t preview_generation=0,preview_shown=0;
 int64_t retry_at=0;
@@ -98,7 +98,12 @@ void count_display(CoverKind kind){
     counted=kind;
 }
 constexpr size_t WORKER_STACK=8*1024;
+#if RADIO_EXTERNAL_STACKS
+radio_external::Worker artwork_slot;
+constexpr size_t WORKER_RESERVE=1024; // TCB + alignment, no internal stack
+#else
 constexpr size_t WORKER_RESERVE=WORKER_STACK+352;
+#endif
 constexpr int64_t RETRY_MAX_US=60000000;
 
 Pixels alloc(size_t bytes){return Pixels(static_cast<uint16_t*>(heap_caps_malloc(bytes,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT)),[](uint16_t*p){free(p);});}
@@ -723,7 +728,7 @@ Result search(const std::string& key,const std::string&a,const std::string&t,uin
 // State lives across transient retries, but never across a metadata generation.
 SearchState search_state;
 uint64_t state_generation=0;
-void task(void*){
+void artwork_job(void*){
     while(true){std::string key,a,t;uint64_t id;
         {std::lock_guard<std::mutex> g(mutex);if(!enabled||completed==generation||esp_timer_get_time()<retry_at){worker_active=false;break;}id=generation;key=wanted;a=artist;t=title;}
         if(state_generation!=id){search_state=SearchState{};state_generation=id;}
@@ -732,7 +737,6 @@ void task(void*){
         ESP_LOGI(TAG,"[ARTWORK STACK] high water mark=%u B",stack_free);
         if(stack_free<2048U)ESP_LOGW(TAG,"[ARTWORK STACK] low reserve; restore 10 KiB stack");
         {std::lock_guard<std::mutex>g(mutex);if(enabled&&generation==id){
-            guard_retry=(result==Result::Deferred);
             if(result==Result::Found||result==Result::Missing){
                 ready=std::move(p);completed=id;failures=0;
                 ready_kind=search_state.kind;
@@ -753,8 +757,10 @@ void task(void*){
             }
         }}
     }
-    vTaskDelete(nullptr);
 }
+#if !RADIO_EXTERNAL_STACKS
+void task(void* p){artwork_job(p);vTaskDelete(nullptr);}
+#endif
 }
 Diagnostics diagnostics(){std::lock_guard<std::mutex>g(mutex);auto d=diag;
     switch(d.phase){case Phase::Wait:case Phase::Search:case Phase::Download:case Phase::Decode:
@@ -793,15 +799,16 @@ void request(const std::string& raw_a,const std::string& raw_t){
     }
     const std::string key=a+"\n"+t;
     std::lock_guard<std::mutex>g(mutex);
-    if(!enabled||key!=wanted){const bool resume=paused_for_catalog&&key==wanted;paused_for_catalog=false;enabled=true;wanted=key;artist=a;title=t;++generation;if(!resume)++diag.total;diag.phase=Phase::Wait;diag.last_ms=0;diag.score=0;diag.country[0]=0;if(!resume)counted=CoverKind::None;ready_kind=CoverKind::None;track_started=esp_timer_get_time();preview_ms=0;ready.reset();preview.reset();preview_generation=0;preview_shown=0;retry_at=track_started+1500000;failures=0;guard_retry=false;ESP_LOGI(TAG,"[ARTWORK] %s: %.120s - %.120s",resume?"RESUME TRACK":"NEW TRACK",a.c_str(),t.c_str());}
+    if(!enabled||key!=wanted){const bool resume=paused_for_catalog&&key==wanted;paused_for_catalog=false;enabled=true;wanted=key;artist=a;title=t;++generation;if(!resume)++diag.total;diag.phase=Phase::Wait;diag.last_ms=0;diag.score=0;diag.country[0]=0;if(!resume)counted=CoverKind::None;ready_kind=CoverKind::None;track_started=esp_timer_get_time();preview_ms=0;ready.reset();preview.reset();preview_generation=0;preview_shown=0;retry_at=track_started+1500000;failures=0;ESP_LOGI(TAG,"[ARTWORK] %s: %.120s - %.120s",resume?"RESUME TRACK":"NEW TRACK",a.c_str(),t.c_str());}
     if(!worker_active&&completed!=generation&&esp_timer_get_time()>=retry_at){
         {
             const auto dma=MALLOC_CAP_INTERNAL|MALLOC_CAP_DMA;
-            // Cache hits are local SD reads and need not wait for session age.
-            // After a deferred HTTPS attempt, require the full shared guard
-            // before starting another worker; always protect internal/DMA.
+            // Even local cache work waits for a stable session in FIX15.
+            // Always protect internal RAM/DMA before dispatching Artwork.
             const auto ram=MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT;
-            const char* reason=guard_retry?radio_tls_guard::blocked(true,WORKER_RESERVE):nullptr;
+            // Check session age, PCM readiness and reserve on every launch,
+            // not just after a previously deferred HTTPS operation.
+            const char* reason=radio_tls_guard::blocked(true,WORKER_RESERVE);
             if(!reason&&heap_caps_get_free_size(ram)<48*1024U+WORKER_RESERVE)reason="internal free";
             if(!reason&&heap_caps_get_largest_free_block(ram)<16*1024U)reason="internal largest";
             if(!reason&&heap_caps_get_free_size(dma)<64*1024U)reason="DMA free";
@@ -809,7 +816,14 @@ void request(const std::string& raw_a,const std::string& raw_t){
             if(reason){diag.phase=guard_phase(reason);ESP_LOGI(TAG,"[ARTWORK GUARD] preflight BLOCK: %s (includes worker reserve %u B)",reason,(unsigned)WORKER_RESERVE);reserve_log();memlog("preflight");retry_at=esp_timer_get_time()+int64_t(retry_delay(reason))*1000000;return;}
         }
         memlog("before worker launch");
-        worker_active=true;if(xTaskCreate(task,"rb_artwork",WORKER_STACK,nullptr,2,nullptr)!=pdPASS){worker_active=false;++diag.errors;diag.phase=Phase::Error;retry_at=esp_timer_get_time()+10000000;ESP_LOGW(TAG,"[ARTWORK] Task creation failed; retry in 10 s");}}
+        worker_active=true;
+        bool started=false;
+#if RADIO_EXTERNAL_STACKS
+        started=artwork_slot.ensure("rb_artwork",WORKER_STACK,2,artwork_job)&&artwork_slot.submit(&artwork_slot);
+#else
+        started=xTaskCreate(task,"rb_artwork",WORKER_STACK,nullptr,2,nullptr)==pdPASS;
+#endif
+        if(!started){worker_active=false;++diag.errors;diag.phase=Phase::Error;retry_at=esp_timer_get_time()+10000000;ESP_LOGW(TAG,"[ARTWORK] Task creation failed; retry in 10 s");}}
 }
 void pause_for_catalog(){
     std::lock_guard<std::mutex>g(mutex);

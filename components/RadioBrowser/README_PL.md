@@ -1,6 +1,138 @@
-# RadioBrowser V0.1 FIX14a — Extended Search Presets TEST
+# RadioBrowser V0.1 FIX15 - Extended PSRAM & Memory Fragmentation Protection TEST
 
-Pakiet aktualizuje tylko `components/RadioBrowser`. Baza: FIX13b, z zachowaniem architektury FIX6/FIX10. ESP-IDF 5.5.5, ESP32-P4, ESP-Brookesia, LCD 1024x600. Współdzielony silnik InternetRadio pozostaje bez zmian. Nie wymaga modyfikacji main.cpp ani CMakeLists.txt w main (automatyczna rejestracja i WHOLE_ARCHIVE). Nie uruchamiać starego skryptu integracji.
+## Instalacja FIX15 (na FIX14b)
+
+Wykonaj kopie `components/RadioBrowser`, `components/InternetRadio/RadioEngine.cpp`,
+`components/InternetRadio/RadioEngine.hpp` i `sdkconfig` poza drzewem `components`.
+Rozpakuj archiwum do katalogu `firmware/brookesia`, nadpisujac tylko dostarczone pliki.
+Archiwum zawiera kompletny komponent RadioBrowser i trzy pliki wspolnego komponentu
+InternetRadio: RadioEngine.cpp, RadioEngine.hpp, RadioExternalWorker.hpp. Nie usuwaj
+pozostalych plikow InternetRadio; wymagane sa dotychczasowe kodeki, parsery, Artwork,
+RadioPcmPolicy i RadioTlsGuard z dzialajacej konfiguracji V0.2f FIX3. Bazowy silnik
+pochodzi z InternetRadio V0.2e Buffer Diagnostics TEST, uzywanego w tej konfiguracji.
+Nie zmieniaj OpenFM, SDAudioPlayer, ESP-Hosted, sdkconfig ani tablicy partycji.
+
+Potwierdzono w konfiguracji uzytkownika: `CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM=y`,
+`CONFIG_SPIRAM_XIP_FROM_PSRAM=y`, `CONFIG_SPIRAM_FETCH_INSTRUCTIONS=y`,
+`CONFIG_SPIRAM_RODATA=y`. Przy braku wymaganych opcji kod zachowuje tryb INTERNAL;
+awaryjny profil 32 KiB nie jest dostepny bez zewnetrznego stosu API.
+
+```powershell
+Get-ChildItem components\RadioBrowser -File | ForEach-Object { $_.LastWriteTime = Get-Date }
+$files = "RadioEngine.cpp", "RadioEngine.hpp", "RadioExternalWorker.hpp"
+foreach ($file in $files) {
+    (Get-Item "components\InternetRadio\$file").LastWriteTime = Get-Date
+}
+idf.py build
+idf.py -p COM4 app-flash monitor 2>&1 | Tee-Object -FilePath "RadioBrowser_V01_FIX15_$(Get-Date -Format 'yyyy-MM-dd_HH-mm-ss').txt"
+```
+
+### Zmiany FIX15 i kryteria odbioru
+
+- API: zachowany sprawdzony stos 8 KiB PSRAM. Dodatkowo RadioBrowser uzywa
+  `radio_engine::start_with_psram()`; dekoder (24 KiB) i siec audio (12 KiB)
+  korzystaja z dwoch statycznych, wielokrotnie wykorzystywanych zadan FreeRTOS.
+  Artwork ma osobny staly stos 8 KiB PSRAM. Wszystkie TCB sa w INTERNAL.
+  PCM/I2S: 4 KiB INTERNAL, sprzetowa DMA pozostaje w INTERNAL. Stosy PSRAM
+  pozostaja uspione po zakonczonej pracy az do restartu, nie przechowuja wtedy
+  aktywnych polaczen HTTP, buforow audio ani uchwytow plikow. Dodatkowe 44 KiB
+  to nominalna redukcja zajetosci stosow wewnetrznych, nie gwarantowany przyrost DMA.
+  InternetRadio nadal wola `start()` z dotychczasowym trybem INTERNAL; wspolny
+  silnik ma nowe logi i wewnetrzny statyczny blok kontrolny kolejki sieciowej.
+- Zadania zewnetrzne tworzone tylko przy opt-in i odpowiednim XIP. Nie zmieniono
+  globalnej polityki alokacji. Jesli tworzenie stosu PSRAM nie powiedzie sie,
+  aplikacja raportuje blad zamiast po cichu zuzywac duzy stos wewnetrzny.
+  Brak gwarancji zgodnosci wszystkich bibliotek i operacji sprzetowych ze stosem
+  PSRAM; konieczny test kodekow, zapisu Artwork na SD, NVS z GUI i przelaczania aplikacji.
+- Artwork: przed kazdym uruchomieniem sprawdzamy wiek sesji >=3 s, gotowosc PCM,
+  zapas audio oraz dotychczasowe progi DMA 64/48 KiB przed startem i 48/36 KiB
+  podczas HTTPS. Dotyczy takze pierwszej proby i odczytu cache, wiec okładka moze
+  pojawic sie pozniej. Zachowano dopasowanie, cache i anulowanie generacji.
+- API: normalny profil 20/33, maks. 6 porcji, 6 s budzetu dalszych porcji;
+  podczas odtwarzania dotychczasowe minima 80 KiB RAM, 64 KiB DMA, 40 KiB
+  najwiekszego bloku oraz kontrola zapasu PCM. Tryb zewnetrzny ma 1 KiB rezerwy
+  przed startem (z uwzglednieniem wielkosci TCB), zatem 81/65/41 KiB.
+- Nowy profil `STOPPED FRAGMENTED` TYLKO przy zatrzymanym audio i zewnetrznym
+  stosie API: 10 rekordow na porcje, maks. 12 porcji, 12 s budzetu dalszych
+  porcji; 80/64/32 KiB podczas HTTPS, 81/65/33 KiB przed startem. Nadal kontrola
+  osobno RAM i DMA, najwiekszy blok, anulowanie, mutex HTTPS, timeout i pacing RX.
+  Warunek profilu: DMA largest <48 KiB lub DMA free <72 KiB. Ponowne uruchomienie
+  audio w trakcie tego profilu powoduje przerwanie. Jedno automatyczne przejscie
+  na profil malych porcji, gdy normalny request przy zatrzymanym audio traci
+  wymagany blok; ponowienie tego samego niezuzytego offsetu bez duplikatow.
+  Jest to eksperymentalna rezerwa programowa, a nie fizyczne zarezerwowanie
+  pamieci dla SDIO. Nie ma gwarancji, ze sterownik nie zaalokuje wiecej pamieci
+  asynchronicznie. Nie obnizono progow wspolbieznosci z muzyka.
+- Dotychczasowy automatyczny STOP, ponowienie i wznowienie tej samej stacji
+  pozostaja. Gdy zasoby nadal ponizej bezpiecznych progow, zachowana poprzednia
+  strona i kontrolowany blad, bez petli restartow. Zachowano GUI, presety i ulubione.
+- `[ENGINE MEM]` przed/po HTTP open, naglowkach, dekoderze, I2S, zadaniach i cleanup
+  pomaga ustalic wlasciciela ubytkow; pomiary wspolbiezne nie dowodza wycieku.
+
+### Oczekiwane wpisy i testy sprzetowe
+
+```text
+[WORKER] stack=PSRAM bytes=8192 tcb=INTERNAL ...
+[WORKER] rb_decode stack=PSRAM bytes=24576 tcb=INTERNAL ...
+[WORKER] rb_net stack=PSRAM bytes=12288 tcb=INTERNAL ...
+[STACK POLICY] decoder=PSRAM network=PSRAM PCM=INTERNAL
+[WORKER] rb_artwork stack=PSRAM bytes=8192 tcb=INTERNAL ...
+[PROFILE] STOPPED FRAGMENTED batch=10 largest_floor=32768
+[PROFILE] downgrade to stopped 10 records offset=...
+[ENGINE MEM] session resources released DMA=... largest=... PSRAM=...
+```
+
+Test od zimnego startu: 80s, kilka stron, 10-20 zmian stacji, 90s podczas muzyki;
+powtarzac rozne presety i strony (co najmniej 50 zapytan), wlaczyc FLAC/Vorbis/Opus/AAC,
+obserwowac okładki i zapis cache SD oraz ulubione, anulowanie, EXIT i ponowne otwarcie.
+Sprawdzic tez InternetRadio, OpenFM, SD Audio Player po zamknieciu RadioBrowser.
+Nie uznawac wersji za odebrana przy Guru Meditation, SDIO assert, PCM gap lub utracie
+obslugi wyszukiwania. Jesli wystapi blad, zachowac pelny log od boot; nie wylaczac
+kontroli zasobow. W razie potrzeby przywrocic oba komponenty z kopii i przebudowac.
+
+Testy hostowe: mock FreeRTOS/HTTP potwierdza dokladny stan FIX14b po STOP
+(138391 B RAM, 99291 B DMA, 36864 B largest), profil 10 rekordow sklada 99 stacji,
+zmiane profilu przy spadku largest w czasie HTTP i brak zgody ponizej 32 KiB.
+Testy nie odtwarzaja prawdziwej wielozadaniowosci, SDIO, TLS ani pracy dekoderow.
+Kompilacja docelowa ESP-IDF i odsluch na plytce nie zostaly wykonane w tym srodowisku.
+
+Dokumentacja SDK: https://docs.espressif.com/projects/esp-idf/en/v5.5/esp32p4/api-guides/external-ram.html
+
+---
+
+## Informacje historyczne (poprzednie opisy, progi i stosy zastapione przez FIX15 powyzej)
+
+Baza: kompletny FIX14a. Pakiet aktualizuje tylko komponent RadioBrowser i testy hosta. ESP-IDF 5.5.5 / ESP32-P4. Zachowano wszystkie filtry, okładki, listę ulubionych, cache, automatyczny STOP/wznowienie z FIX14 i wspólny silnik InternetRadio. Nie zmieniono innych aplikacji ani plików sdkconfig.
+
+## FIX14b - stos API w PSRAM i kontrola fragmentacji
+
+Zgłoszony przypadek: `API: RAM largest: brakuje 2048 B (47104/49152 B)` podczas wyszukiwania 80s. Dotychczasowy guard dodawał 8 KiB rezerwy (7 KiB stos + 1 KiB narzutu) zarówno do wolnej pamięci, jak i do największego bloku. STOP audio może odzyskać łączną pamięć, lecz nie gwarantuje połączenia wolnych bloków rozdzielonych przez żywe alokacje.
+
+### Zalecany tryb PSRAM
+
+- Jeden uśpiony pracownik API na cały czas od pierwszego zapytania do restartu firmware. Stos 8192 B jawnie przydzielany w PSRAM, wyrównanie 16 B; TCB jawnie przydzielany w RAM wewnętrznej. Utworzenie przez `xTaskCreateStatic()`. Nie tworzymy/niszczymy kolejnych stosów przy każdym wyszukiwaniu. Powiadomienia FreeRTOS budzą zadanie tylko na żądanie. Pracownik nie aktualizuje GUI ani nie zapisuje NVS bezpośrednio.
+- Deskryptor Job, dane odpowiedzi JSON, cache stron i bufory pomocnicze są nadal zwalniane zgodnie z istniejącym cyklem życia. Jeden stos i TCB pozostają celowo przydzielone również po EXIT; nie ma trwałego klienta HTTP/TLS ani dodatkowych pracowników. To ograniczona alokacja przez cały czas od uruchomienia pierwszego wyszukiwania do restartu urządzenia, a nie zwalnianie całego zadania po każdej stronie.
+- Przy typowym TCB (<=896 B) preflight: RAM 81 KiB, DMA 65 KiB, największy blok RAM/DMA 41 KiB. Jeżeli TCB jest większy, rezerwa jest automatycznie zwiększana do sizeof(StaticTask_t)+128 B. Rezerwa pozostaje również przy kolejnych użyciach pracownika. Podczas pracy, przed otwarciem połączenia oraz w trakcie odbioru nadal RAM 80 KiB, DMA 64 KiB, największy blok 40 KiB. Nie przenosimy buforów SDIO/I2S DMA do PSRAM. Nie obniżamy progów aktywnego HTTPS. To heurystyka kontroli zasobów, nie fizyczna rezerwacja dla sterownika.
+- W porównaniu z dynamicznym stosem 7168 B można odzyskać około 7 KiB wewnętrznej pamięci w trakcie API. Rzeczywista różnica zależy od alokatora i TCB. Nie jest to usunięcie przyczyny pozostających alokacji sieciowych ani gwarancja każdego wyszukiwania. Jeśli po realnej alokacji lub w trakcie transmisji guard nie przejdzie, pozostaje recovery FIX14 i bezpieczne zakończenie.
+- Ustawienia wymagane do włączenia tego trybu: `CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM=y`, obsługa statycznego tworzenia zadań, `CONFIG_SPIRAM_XIP_FROM_PSRAM=y` lub oba `CONFIG_SPIRAM_FETCH_INSTRUCTIONS=y` i `CONFIG_SPIRAM_RODATA=y`. Z logów dotychczasowego firmware wynika, że .text i .rodata są już mapowane XIP do PSRAM. Nie zakładamy, że opcja zewnętrznych stosów jest włączona. Przed zmianą wykonaj kopię sdkconfig. W `idf.py menuconfig` wyszukaj symbol FreeRTOS (dokładnie `FREERTOS_TASK_CREATE_ALLOW_EXT_MEM`, klawisz `/`), włącz możliwość zewnętrznych stosów, zapisz, sprawdź konfigurację po kompilacji. Nie włączaj globalnego automatycznego przenoszenia wszystkich stosów. Pozostaw TLS PSRAM i XIP z dotychczasowej konfiguracji. Jeśli symbol lub wymagane XIP są niedostępne, kompiluje się tryb wewnętrzny. Weryfikuj log `[WORKER] stack=PSRAM bytes=8192 tcb=INTERNAL ...` (jednorazowo) oraz `[WORKER] dispatch stack=PSRAM` (na zapytanie). Nie wystarczy sam napis FIX14b na ekranie.
+- Dokumentacja ESP-IDF 5.5 / P4: https://docs.espressif.com/projects/esp-idf/en/v5.5/esp32p4/api-guides/external-ram.html . Przy XIP z PSRAM cache pozostaje dostępny podczas operacji SPI1 flash; mimo to pełna zgodność zadania z bibliotekami i współbieżnością NVS/SDIO wymaga testu sprzętowego. Nie przenosimy stosów audio, Artwork ani GUI.
+
+### Tryb bez zmiany sdkconfig (INTERNAL)
+
+Gdy warunki kompilacji dla PSRAM nie są spełnione, nadal dynamiczny stos 7 KiB w RAM wewnętrznej. Preflight wolnej RAM 88 KiB i DMA 72 KiB bez zmian, największy blok 42 KiB zamiast 48 KiB. Alokator nie musi dzielić największego bloku na potrzeby stosu. Po utworzeniu zadania sprawdzana jest rzeczywista rezerwa 40 KiB, zanim rozpocznie się HTTP. Jeżeli stos podzieli blok 47104 B i pozostanie mniej niż 40 KiB, HTTPS nie ruszy; recovery może zadziałać lub zapytanie zostanie bezpiecznie zakończone. Dlatego wariant PSRAM jest zalecany do testu dokładnie zgłoszonego przypadku. Log `[WORKER] stack=INTERNAL bytes=7168; ...` oznacza ten wariant, a nie działający stos PSRAM.
+
+### Test sprzętowy
+
+1. Rozpakować w brookesia, nadpisując FIX14a. Włączyć opcję zewnętrznych stosów przy zachowaniu istniejącego XIP. `idf.py build`, `idf.py -p COM4 app-flash monitor`. Nie włączać heap tracing na pierwszy test. Sprawdzić `[WORKER] stack=PSRAM`.
+2. Wyszukać 80s, przełączać gatunki i strony podczas audio. Zapisać logi. Sprawdzić przypadki największego bloku 41-48 KiB oraz DMA 65-72 KiB. Porównać `[MEM] launch` / `search worker` / `worker idle (PSRAM)` i `[HTTP DELTA]`.
+3. Anulować wyszukiwanie, ponowić, ręcznie STOP, przetestować automatyczne recovery i wznowienie. EXIT, ponownie otworzyć aplikację, sprawdzić że używa tego samego pracownika. Sprawdzić ulubione (NVS), okładki (SD), OpenFM, InternetRadio i SD Audio Player.
+4. Kontrolować `[STACK] API high water mark` (w trybie stałego zadania minimum narastające od utworzenia), błędy SDIO, PCM, Guru/Assert. Przy problemie wyłączyć zewnętrzne stosy i przywrócić kopię sdkconfig, a w razie potrzeby FIX14a. Nie zmniejszać progów aktywnej ochrony.
+
+Testy hosta: 9 uruchomień (API INTERNAL i trace, PSRAM worker mock, historia, typy, presety, trace lifecycle, RMS, Artwork z rzeczywistym JPEG). Nowy test symuluje 47104 B, jedno utworzenie i wielokrotne użycie, odmowę przy <40 KiB w czasie pracy, błąd tworzenia i anulowanie. To nie jest rzeczywista alokacja ESP32-P4 ani test FreeRTOS współbieżności, TLS, SDIO, GUI lub kompilacji docelowej. Pełna kompilacja ESP-IDF 5.5.5 i test na urządzeniu pozostają konieczne.
+
+## Wcześniejsze informacje techniczne (od FIX14a)
+
+Poniższe sekcje zachowano dla kontekstu. Bieżące ustawienia opisane powyżej mają pierwszeństwo, szczególnie w zakresie stosów i progów preflight.
 
 ## FIX14a — formularz wyszukiwania
 - Drugi rząd presetów: 80s, 90s, ITALO DISCO, EURODANCE, ROCK, JAZZ. Każdy preset zastępuje kryteria, a nie dodaje do poprzedniego filtra. Nadal wymagane SZUKAJ.

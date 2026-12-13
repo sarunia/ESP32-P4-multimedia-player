@@ -1,4 +1,5 @@
 #include "RadioEngine.hpp"
+#include "RadioExternalWorker.hpp"
 #include "RadioPcmPolicy.hpp"
 #include "RadioTlsGuard.hpp"
 #include "RadioOggFlac.hpp"
@@ -68,6 +69,17 @@ std::string log_url(const std::string& u){
     return log_text(v,2048);
 }
 std::atomic<bool> active{false}, stopping{false}, muted{false};
+#if RADIO_EXTERNAL_STACKS
+radio_external::Worker decoder_slot, network_slot;
+// Written only after acquiring active; read by its exclusive session worker.
+bool external_session=false;
+#endif
+void engine_mem(const char* stage){
+    const auto dma=MALLOC_CAP_INTERNAL|MALLOC_CAP_DMA;
+    ESP_LOGI(TAG,"[ENGINE MEM] %s DMA=%u largest=%u PSRAM=%u",stage,
+        (unsigned)heap_caps_get_free_size(dma),(unsigned)heap_caps_get_largest_free_block(dma),
+        (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
+}
 std::mutex lock; Info current;
 void state(const char *msg){std::lock_guard<std::mutex>g(lock);current.status=msg;}
 // V0.2c: decoder produces PCM16 into a PSRAM SPSC stream buffer.
@@ -80,7 +92,7 @@ uint32_t rate=0;     // immutable while the output task is running
 int gain=0;
 StreamBufferHandle_t pcm_queue=nullptr;
 StreamBufferHandle_t live_net_queue=nullptr; // protected by lock; snapshot only
-StaticStreamBuffer_t pcm_control{};
+StaticStreamBuffer_t pcm_control{}, network_control{}; // internal BSS, exclusive engine session
 uint8_t* pcm_storage=nullptr;
 std::atomic<bool> pcm_cancel{false}, pcm_drain{false}, pcm_done{true};
 std::atomic<bool> pcm_failed{false}, pcm_started{false};
@@ -193,6 +205,7 @@ bool open_dac(uint32_t hz){
     for(auto p:{GPIO_NUM_2,GPIO_NUM_3,GPIO_NUM_4}){rtc_gpio_hold_dis(p);rtc_gpio_deinit(p);gpio_hold_dis(p);gpio_reset_pin(p);gpio_sleep_sel_dis(p);}
     i2s_chan_config_t c=I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0,I2S_ROLE_MASTER);
     c.dma_desc_num=DMA_DESCRIPTORS;c.dma_frame_num=DMA_FRAMES;c.auto_clear=true;
+    engine_mem("before I2S DMA allocation");
     if(i2s_new_channel(&c,&tx,nullptr)!=ESP_OK){close_dac();return false;}
     i2s_std_config_t cfg{};cfg.clk_cfg=I2S_STD_CLK_DEFAULT_CONFIG(hz);cfg.clk_cfg.mclk_multiple=I2S_MCLK_MULTIPLE_256;
     cfg.slot_cfg=I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT,I2S_SLOT_MODE_STEREO);
@@ -200,9 +213,11 @@ bool open_dac(uint32_t hz){
     if(i2s_channel_init_std_mode(tx,&cfg)!=ESP_OK){close_dac();return false;}
     for(auto p:{GPIO_NUM_2,GPIO_NUM_3,GPIO_NUM_4}){gpio_set_drive_capability(p,GPIO_DRIVE_CAP_3);gpio_sleep_sel_dis(p);}
     rate=hz;pcm_done=false;
+    engine_mem("before PCM task");
     if(xTaskCreate(pcm_output_task,"inet_radio_i2s",PCM_TASK_STACK,nullptr,7,nullptr)!=pdPASS){
         pcm_done=true;close_dac();return false;
     }
+    engine_mem("PCM task created");
     ESP_LOGI(TAG,"[PCM BUFFER] capacity=%u KiB start=%u ms high=%u ms DMA=%ux%u I2S0 stereo 16-bit %u Hz GPIO2/3/4",
         (unsigned)(radio_pcm_policy::capacity/1024),radio_pcm_policy::start_ms,radio_pcm_policy::high_ms,
         (unsigned)DMA_DESCRIPTORS,(unsigned)DMA_FRAMES,(unsigned)hz);
@@ -463,13 +478,13 @@ void network_run(Network& net){
         }
     }
 }
-void network_task(void* arg){
+void network_job(void* arg){
     auto& net=*static_cast<Network*>(arg);
     network_run(net); // destroy demux comment storage before signalling completion
     ESP_LOGI(TAG,"[NET STACK] high water mark=%u B",(unsigned)uxTaskGetStackHighWaterMark(nullptr));
-    net.done=true;
-    vTaskDelete(nullptr);
+    net.done=true; // no further access to net after publishing completion
 }
+void network_task(void* arg){network_job(arg);vTaskDelete(nullptr);}
 const char* session(const std::string& url, bool& stable, unsigned candidate_skip, unsigned& underruns){
     esp_http_client_handle_t h=nullptr;
     esp_audio_simple_dec_handle_t dec=nullptr;
@@ -478,7 +493,6 @@ const char* session(const std::string& url, bool& stable, unsigned candidate_ski
     const char* err="Koniec transmisji - PLAY";
     Headers headers;
     Network net;
-    StaticStreamBuffer_t buffer_control{};
     bool net_started=false;
     std::string error_detail;
     int64_t last_sample=0, last_log=0;
@@ -573,9 +587,12 @@ const char* session(const std::string& url, bool& stable, unsigned candidate_ski
                 if(!h){err="Blad HTTP";break;}
                 esp_http_client_set_header(h,"Icy-MetaData","1");
                 esp_http_client_set_header(h,"Accept-Encoding","identity");
+                engine_mem("before audio HTTP open");
                 auto result=esp_http_client_open(h,0);
+                engine_mem("after audio HTTP open");
                 if(result!=ESP_OK){ESP_LOGW(TAG,"HTTP open error: %s",esp_err_to_name(result));err="Blad polaczenia z serwerem";error_detail=esp_err_to_name(result);break;}
                 const auto header_length=esp_http_client_fetch_headers(h);
+                engine_mem("after audio HTTP headers");
                 int status=esp_http_client_get_status_code(h);
                 {std::lock_guard<std::mutex>g(lock);current.http_status=status;}
                 if(status!=200)error_detail="HTTP "+std::to_string(status);
@@ -690,7 +707,9 @@ const char* session(const std::string& url, bool& stable, unsigned candidate_ski
             if(r!=ESP_AUDIO_ERR_OK&&r!=ESP_AUDIO_ERR_ALREADY_EXIST){err="Blad rejestracji dekodera";break;}
             if(r==ESP_AUDIO_ERR_OK)owned=rawtype;
         }
+        engine_mem("before decoder open");
         const auto dec_open=esp_audio_simple_dec_open(&cfg,&dec);
+        engine_mem("after decoder open");
         if(dec_open!=ESP_AUDIO_ERR_OK||!dec){err="Blad dekodera";error_detail="OPEN DEC "+std::to_string((int)dec_open);break;}
         constexpr size_t CAP=4096, BUFFER=512*1024+1;
         const unsigned lossy_targets[]={10,15,25,50};
@@ -708,13 +727,21 @@ const char* session(const std::string& url, bool& stable, unsigned candidate_ski
         out=(uint8_t*)heap_caps_malloc(oc,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
         storage=(uint8_t*)heap_caps_malloc(BUFFER,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
         if(!in||!out||!storage){err="Brak PSRAM";break;}
-        net.buffer=xStreamBufferCreateStatic(BUFFER,1,storage,&buffer_control);
+        net.buffer=xStreamBufferCreateStatic(BUFFER,1,storage,&network_control);
         if(!net.buffer){err="Blad bufora";break;}
         net.http=h;net.interval=headers.interval;net.ogg=ogg;net.simple_ogg=simple_ogg;
         net.received_bytes=net.prefix.size();
         {std::lock_guard<std::mutex>g(lock);current.format=codec_name;current.icy_name=headers.name;current.icy_description=headers.description;current.bitrate=0;current.declared_bitrate=headers.bitrate;current.buffer_capacity=BUFFER-1;current.prebuffer_percent=target_percent();current.prebuffer_initial_percent=(flac&&!simple_ogg)?flac_targets[0]:lossy_targets[0];live_net_queue=net.buffer;}
         session_start=speed_sample=esp_timer_get_time();
-        if(xTaskCreate(network_task,"inet_radio_net",12288,&net,4,nullptr)!=pdPASS){err="Blad zadania sieci";break;}
+        engine_mem("before network task");
+        bool net_ok=false;
+#if RADIO_EXTERNAL_STACKS
+        if(external_session)net_ok=network_slot.submit(&net);
+        else
+#endif
+        net_ok=xTaskCreate(network_task,"inet_radio_net",12288,&net,4,nullptr)==pdPASS;
+        if(!net_ok){err="Blad zadania sieci";break;}
+        engine_mem("network task dispatched");
         net_started=true;
         ESP_LOGI(TAG,"[BUFFER] codec=%s capacity=%u KiB prebuffer=%u%% (%u B)",codec_name,(unsigned)((BUFFER-1)/1024),target_percent(),(unsigned)target_bytes());
         sample_buffer(true);
@@ -875,8 +902,11 @@ const char* session(const std::string& url, bool& stable, unsigned candidate_ski
     while(net_started&&!net.done){vTaskDelay(pdMS_TO_TICKS(20));}
     if(net.format_error && net.ogg_error){err="OGG: blad formatu lub ciaglosci";error_detail=net.ogg_error;}
     if(!stopping)ESP_LOGW(TAG,"[SESSION END] reason=%s detail=%s duration=%lld s audio=%llu s RX=%llu B consumed=%llu B read=%d errno=%d complete=%d",err,error_detail.c_str(),(long long)(session_start?(esp_timer_get_time()-session_start)/1000000:0),(unsigned long long)(audio_us/1000000),(unsigned long long)net.received_bytes.load(),(unsigned long long)consumed_bytes,net.read_result.load(),net.read_errno,int(net.body_complete));
+    engine_mem("before session cleanup");
     if(dec){esp_audio_simple_dec_close(dec);}
+    engine_mem("decoder closed");
     if(h){esp_http_client_close(h);esp_http_client_cleanup(h);}
+    engine_mem("audio HTTP closed");
     {std::lock_guard<std::mutex>g(lock);
         live_net_queue=nullptr;
         current.buffer_bytes=0;current.buffer_capacity=0;current.prebuffer_percent=0;current.prebuffer_initial_percent=0;current.network_sample_valid=false;current.network_kbps=0;
@@ -886,12 +916,13 @@ const char* session(const std::string& url, bool& stable, unsigned candidate_ski
     // Only drain on a real HTTP end, not on a manual stop or decoder failure.
     const bool drain=!stopping&&!pcm_failed&&!net.format_error&&net.read_result.load()==0;
     close_dac(drain);
+    engine_mem("I2S and PCM closed");
     free(storage);free(in);free(out);
     ESP_LOGI(TAG,"[AUDIO STACK] high water mark=%u B",(unsigned)uxTaskGetStackHighWaterMark(nullptr));
     if(owned!=ESP_AUDIO_TYPE_UNSUPPORT){esp_audio_dec_unregister(owned);}
     return err;
 }
-void worker(void*arg){
+void worker_job(void*arg){
     std::unique_ptr<std::string> url(static_cast<std::string*>(arg));
     unsigned attempt=0, underruns=0;
     bool permanent=false;
@@ -921,20 +952,41 @@ void worker(void*arg){
             vTaskDelay(pdMS_TO_TICKS(100));
         }
     }
-    url.reset();if(!permanent||stopping)state("Zatrzymano");active=false;
-    vTaskDelete(nullptr);
+    url.reset();if(!permanent||stopping)state("Zatrzymano");
+    engine_mem("session resources released");
+    active=false; // last operation; next job may be submitted immediately
 }
+void worker(void*arg){worker_job(arg);vTaskDelete(nullptr);}
 }
-bool start(const std::string&url){
+static bool start_impl(const std::string&url,bool prefer_external){
     if(active.exchange(true))return false;
     stopping=false;
     {std::lock_guard<std::mutex>g(lock);current=Info{};current.status="Laczenie...";current.url=url;}
     auto*p=new(std::nothrow)std::string(url);
-    if(!p||xTaskCreate(worker,"inet_radio",24576,p,5,nullptr)!=pdPASS){
+    bool started=false;
+#if RADIO_EXTERNAL_STACKS
+    external_session=prefer_external;
+    if(p&&external_session){
+        engine_mem("before external workers");
+        // Allocate both stacks before the first socket / decoder / DMA buffer.
+        if(decoder_slot.ensure("rb_decode",24576,5,worker_job)&&
+           network_slot.ensure("rb_net",12288,4,network_job)){
+            ESP_LOGI(TAG,"[STACK POLICY] decoder=PSRAM network=PSRAM PCM=INTERNAL");
+            engine_mem("external workers ready");
+            started=decoder_slot.submit(p);
+        }
+    }else
+#else
+    (void)prefer_external;
+#endif
+    if(p){ESP_LOGI(TAG,"[STACK POLICY] decoder=INTERNAL network=INTERNAL PCM=INTERNAL");started=xTaskCreate(worker,"inet_radio",24576,p,5,nullptr)==pdPASS;}
+    if(!started){
         delete p;{std::lock_guard<std::mutex>g(lock);current.status="Blad zadania audio";current.last_error=current.status;}active=false;return false;
     }
     return true;
 }
+bool start(const std::string&url){return start_impl(url,false);}
+bool start_with_psram(const std::string&url){return start_impl(url,true);}
 void stop(){stopping=true;}
 void mute(bool m){muted=m;}
 bool running(){return active;}
